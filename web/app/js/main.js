@@ -4,7 +4,7 @@ import { route, startRouter, go } from './router.js';
 import { cart } from './cart.js';
 import { login, register, forgot } from './screens/auth.js';
 import { home } from './screens/home.js';
-import { analysis, analysisResult } from './screens/analysis.js';
+import { analysis, analysisReport, progress, compare } from './screens/analysis.js';
 import { curate, planResult } from './screens/curate.js';
 import { myPlan } from './screens/plan.js';
 import { clinics, clinicDetail } from './screens/clinics.js';
@@ -23,7 +23,10 @@ route('/login', login, { hideTabs: true });
 route('/register', register, { hideTabs: true });
 route('/forgot', forgot, { hideTabs: true });
 route('/analysis', analysis, P);
-route('/analysis/result', analysisResult, P);
+route('/analysis/result', analysisReport, P);
+route('/analysis/report/:id', analysisReport, P);
+route('/progress', progress, P);
+route('/compare', compare, P);
 route('/curate', curate, P);
 route('/curate/plan', planResult, P);
 route('/plan', myPlan, P);
@@ -77,7 +80,7 @@ function openDrawer() {
   const u = session.user;
   ov.replaceChildren(h('div.scrim', { style: { alignItems: 'stretch', justifyContent: 'flex-start' }, onclick: (e) => e.target.classList.contains('scrim') && close() },
     h('div.drawer', h('div.brand', { style: { textAlign: 'left', margin: '0 0 14px 10px' } }, h('div.w', 'SKIRELL'), h('div.s', 'SKIN · HAIR · AESTHETICS')),
-      session.token ? [h('div.small.muted', { style: { margin: '0 10px 8px' } }, u?.name ? `${u.name} · +91 ${u.mobile}` : 'Signed in'), link('#/profile', 'user', 'Profile'), link('#/plan', 'layers', 'My Plan'), link('#/bookings', 'calendar', 'My Bookings'), link('#/orders', 'orders', 'My Orders'), link('#/cart', 'cart', `Cart${cart.count() ? ` (${cart.count()})` : ''}`),
+      session.token ? [h('div.small.muted', { style: { margin: '0 10px 8px' } }, u?.name ? `${u.name} · +91 ${u.mobile}` : 'Signed in'), link('#/profile', 'user', 'Profile'), link('#/plan', 'layers', 'My Plan'), link('#/progress', 'sparkle', 'My Progress'), link('#/bookings', 'calendar', 'My Bookings'), link('#/orders', 'orders', 'My Orders'), link('#/cart', 'cart', `Cart${cart.count() ? ` (${cart.count()})` : ''}`),
         h('button.m', { onclick: () => { close(); session.set(null); session.user = null; document.dispatchEvent(new CustomEvent('authchange')); go('#/'); } }, icon('logout'), 'Log out')]
         : [link('#/login', 'user', 'Log in'), link('#/register', 'sparkle', 'Create account')])));
 }

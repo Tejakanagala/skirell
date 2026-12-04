@@ -74,6 +74,7 @@ export function createApp() {
   app.use('/api', auth, misc);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 
+  app.use(['/staff', '/superadmin'], (_req, res, next) => { res.set({ 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' }); next(); });
   app.use(express.static(path.join(here, '..', 'web'), { extensions: ['html'], maxAge: config.isProd ? '1h' : 0 }));
 
   // eslint-disable-next-line no-unused-vars

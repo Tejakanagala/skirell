@@ -13,6 +13,8 @@ const TILES = [
   ['My Plan', 'Your routine and check-ins', 'layers', '#/plan', '#ecdcf1'],
 ];
 
+export const adBanner = (ad) => h('button.adbanner', { style: { '--h': ad.hue ?? 280 }, onclick: () => ad.link && go(ad.link) }, h('small', 'Sponsored'), h('b', ad.title), ad.subtitle && h('span', ad.subtitle));
+
 function tile([title, desc, ic, href, tint], wide) {
   return h('button.svc' + (wide ? '.wide' : ''), { style: { '--tint': tint, '--blob': tint }, onclick: () => go(href) },
     h('span.ic', icon(ic)), h('span.tx', h('b', title), h('span.d', desc)), icon('chev', 'chev'));
@@ -33,9 +35,14 @@ export async function home() {
       h('div.grow', h('h2', `Hello, ${first} 👋`), h('div.sub', 'Let’s check your skin today')),
       h('button.btn.ghost.small', { onclick: () => go('#/analysis') }, icon('camera'), 'Update Selfie')));
   const body = h('div.content');
-  if (d.analysis) body.append(analysisCard(d.analysis, { onBuild: () => go('#/curate?fast=1') }));
+  if (d.analysis) {
+    body.append(analysisCard(d.analysis, { onBuild: () => go('#/curate?fast=1') }),
+      h('div.row.mt8', h('button.btn.ghost.small.grow', { onclick: () => go(`#/analysis/report/${d.analysis.id}`) }, icon('clipboard'), 'Full face report'),
+        d.analysisCount > 1 ? h('button.btn.ghost.small.grow', { onclick: () => go('#/progress') }, icon('layers'), 'Progress & compare') : h('button.btn.ghost.small.grow', { onclick: () => go('#/analysis') }, icon('camera'), 'Re-check & compare')));
+  }
   else body.append(h('div.card.hero-cta', h('div', { style: { fontSize: '34px' } }, '✨'), h('h2', 'Get your skin analysis'), h('p.muted', 'Take a quick selfie to get your Skin Health Score, key findings and focus areas.'), h('button.btn.primary.mt12', { onclick: () => go('#/analysis') }, icon('camera'), 'Get Your Analysis')));
 
+  for (const ad of d.ads || []) body.append(adBanner(ad));
   if (d.hasUnsavedPlan) body.append(h('div.card.mt12', h('div.row', h('span', { style: { fontSize: '26px' } }, '🎉'), h('div.grow', h('b', 'Your plan is ready'), h('div.small.muted', 'Save it to show it on Home')), h('button.btn.primary.small', { onclick: () => go('#/curate/plan') }, 'View'))));
   if (d.plan) {
     const t = d.plan.today, pct = t.total ? Math.round((t.done.length / t.total) * 100) : 0;

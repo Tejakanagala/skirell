@@ -5,7 +5,7 @@ import { pageHead } from '../components.js';
 
 export async function portal() {
   const d = await api.get('/portal/bookings');
-  const isAdmin = session.user?.role === 'admin';
+  const isAdmin = false;
   if (!d.partner) return h('div', pageHead('Clinic Portal', { fallback: '#/' }), h('div.content.col',
     h('div.card.center', h('div', { style: { fontSize: '38px' } }, '🏥'), h('h2', 'For clinics, artists & doctors'), h('p.muted', 'Partners manage appointments, accept PMU requests and track bookings here.'),
       h('p.small', 'Your account is not linked to a partner profile. To list your clinic or studio, contact the Skirell team – we will link your login to your listing.')),

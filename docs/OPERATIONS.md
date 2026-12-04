@@ -1,27 +1,21 @@
 # Operations & known limitations
 
-## Accounts
-* **Customer** – self-registers with mobile + OTP.
-* **Partner** (`role=partner`) – linked to one clinic/artist/doctor; sees that listing's bookings in *Clinic Portal*, accepts/declines PMU requests, marks visits completed.
-* **Admin** – sees all bookings and moves shop orders `placed → packed → shipped → delivered`.
-Create/promote with `scripts/create-user.js` (see SETUP_STEPS §4).
+## Accounts & URLs
+* **Customer** (app, `/app/`) – self-registers with mobile + OTP.
+* **Partner** (`role=partner`, in the customer app → *Clinic Portal*) – linked to one clinic/artist/doctor; accepts/declines PMU requests, completes visits. Created from the back-office onboarding form.
+* **Employee** (`/staff/`, email + password) – edits catalogue, prices, offers, ads, onboards partners. **Changes are proposals** that go live only after the Super Admin approves. Order status updates and lead handling apply immediately (but are logged).
+* **Super Admin** (`/superadmin/`) – sees every employee submission as a before→after diff, approves/rejects (rejection needs a reason), sees the full activity log, creates/disables employees. Super Admin's own edits apply immediately and are logged.
+Staff and customer logins are completely separate (different tokens/endpoints).
 
-## Managing the catalogue (clinics, doctors, artists, products, offers)
-There is **no admin UI for the catalogue yet**. Data lives in SQLite (`data/skirell.db`). Edit with:
-```bash
-docker compose exec app node --disable-warning=ExperimentalWarning -e "
-const {DatabaseSync}=require('node:sqlite'); const d=new DatabaseSync('/app/data/skirell.db');
-d.prepare('INSERT INTO clinics(name,pin,city,address,description,fee,lat,lng,phone,hours,hue) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
- .run('My Clinic','500081','Hyderabad','Address…','About…',60000,17.44,78.39,'+91…','Mon–Sat 10:00–18:00',280);"
-```
-Prices are in **paise** (₹600 = 60000). Delivery PIN coverage = `serviceable(prefix)` (first 3 digits of PIN).
-The first artist/doctor/clinic IDs are shown in the tables; use them for `partner` accounts.
+## Back office – what employees can manage
+Clinics · Online consultants (doctors) · PMU artists & services/prices · Products, stock & prices · Offers & discounts · Brands/sponsored brands · Ads & banners (home/shop, with start/end dates) · Delivery PIN coverage · Skin plan packages & prices · Pricing settings (re-check price, delivery fee, free-delivery threshold) · Orders (status) · Bookings (view) · Partner enquiries from the website.
+"Delete" = **deactivate** (hidden from the app, restorable) so old bookings/orders keep working.
+Rules for the approval flow: `server/routes/staff.js`; field schemas/validation: `server/staff/resources.js` (add a field there and it appears in the UI, diff view and validation).
 
 ## Business rules (all in code, easy to change)
 | Rule | Where |
 |---|---|
-| Package prices/steps | `server/routine.js` (`PACKAGES`) |
-| Delivery fee ₹49, free above ₹499 | `server/routes/shop.js` |
+| Package prices/steps, re-check price, delivery fee | **Back office** (needs approval) |
 | Slot hold 15 min unpaid; unpaid order stock held 30 min | `server/config.js` |
 | PMU artist response window | `PMU_REQUEST_TTL_MIN` |
 | Free-cancellation windows (clinic 4 h, consult 2 h, PMU 24 h) | `server/routes/bookings.js` |
@@ -36,11 +30,11 @@ The first artist/doctor/clinic IDs are shown in the tables; use them for `partne
 `deploy/backup.sh` → `backups/<date>/skirell.db` + `uploads.tgz` (14 days kept). Copy them off the server (Vultr snapshots or object storage). Restore: stop app, replace `data/skirell.db`, start.
 
 ## Known limitations / next steps
-1. **Skin analysis is heuristic.** It uses questionnaire answers + simple image statistics (brightness/shine/texture/redness), not a clinical model. To upgrade, replace `analyse()` in `server/skin.js` with a vision model/vendor; the API shape can stay.
+1. **Skin analysis is a cosmetic estimate.** Without AI it uses the questionnaire + simple image statistics; highlighted areas come from a basic colour/spot detector run in the browser (it can miss spots or flag harmless marks). With `AI_PROVIDER=anthropic` and user consent, Claude writes the report and marks approximate areas – still not a diagnosis. The AI path was verified with a stubbed provider only; test it with a real key before launch.
 2. **Reminders** fire only while the app is open/installed. True background push needs Web Push (VAPID) + a service worker – not built.
 3. **Video consults** use public `meet.jit.si` links. For production, self-host Jitsi or use a paid video API, and add waiting-room/auth.
 4. **SQLite** on one server is fine to start (WAL, backups). For multi-server scale move to Postgres.
-5. **No catalogue/admin UI** for clinics, products and offers (see above), no inventory import, no courier integration (order status is manual).
+5. No bulk/CSV import for products, no courier integration (order status is updated manually), no 2-factor login for staff yet (use strong passwords; consider adding TOTP).
 6. Razorpay live behaviour (manual capture for PMU, refunds, webhooks) could only be exercised in mock mode during development – **run the full test-mode checklist** before going live.
 7. MSG91 request format should be re-verified against their current docs with a real DLT template.
 8. Sample directory data is fictional.

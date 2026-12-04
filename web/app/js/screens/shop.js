@@ -4,6 +4,7 @@ import { go } from '../router.js';
 import { pageHead, errBox, withBusy } from '../components.js';
 import { cart } from '../cart.js';
 import { pay } from '../pay.js';
+import { adBanner } from './home.js';
 
 const cartBtn = () => h('button.iconbtn', { 'aria-label': 'Cart', onclick: () => go('#/cart') }, icon('cart'), cart.count() ? h('span.dot', cart.count()) : null);
 const EMOJI = { cleanser: '🧼', serum: '💧', moisturizer: '🧴', sunscreen: '☀️', treatment: '🌙', mask: '🫧', hair: '💆' };
@@ -43,6 +44,7 @@ export async function shop({ query }) {
   const root = h('div', pageHead('Shop Products', { fallback: '#/', right: cartBtn() }), h('div.content.col', search,
     slides.length > 0 && h('div', h('div.carousel', slides), dots),
     home.sponsored.length > 0 && h('div', h('div.small.muted', { style: { marginBottom: '6px' } }, 'SPONSORED BRANDS'), h('div.sponsored', home.sponsored.map((b) => h('div.sp', { style: { '--h': b.hue }, onclick: () => { Object.assign(state, { brand: b.name, category: '', offer: '', q: '' }); shopChips(); load(); window.scrollTo({ top: 0 }); } }, h('div.tag', 'Sponsored'), h('b', b.name), h('div.small.muted', b.tagline))))),
+    ...(home.ads || []).map(adBanner),
     chips, title, grid));
   await load();
   return root;

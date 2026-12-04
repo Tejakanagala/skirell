@@ -1,7 +1,7 @@
 import { h, icon, toast, inr, ring } from '../ui.js';
 import { api } from '../api.js';
 import { go } from '../router.js';
-import { pageHead, selfiePicker, errBox, withBusy, analysisCard } from '../components.js';
+import { pageHead, selfiePicker, errBox, withBusy, analysisCard, uploadAnalysis, consentBox } from '../components.js';
 import { avatarEl, HAIR_STYLES, HAIR_COLORS } from '../avatar.js';
 import { pay } from '../pay.js';
 import { cart } from '../cart.js';
@@ -52,16 +52,19 @@ export async function curate({ query }) {
       return h('div.col', h('div.card.center', h('div.small.muted', 'Your estimated skin type'), h('h1', { style: { margin: '6px 0' } }, t.label), h('p.muted', blurb), t.sensitive && h('p.small', 'We’ll pick gentle, fragrance-free options for your sensitive skin.')),
         h('button.btn.primary.block', { onclick: () => next('photo') }, 'Continue – upload face photo'));
     },
-    photo() {
+    async photo() {
       const err = errBox();
-      if (wiz.analysis) return h('div.col', h('p.muted', 'Your selfie is saved. You can keep it or retake it.'), analysisCard(wiz.analysis, { compact: true }), h('button.btn.primary.block', { onclick: () => next('concerns') }, 'Continue'), h('button.btn.ghost.block', { onclick: () => { wiz.analysis = null; draw(); } }, 'Retake selfie'));
+      if (!wiz.analysis) {
+        const latest = await api.get('/skin/analysis/latest');
+        if (latest.count > 0) wiz.analysis = latest.analysis; // already analysed → reuse (a new check is a paid re-check)
+      }
+      if (wiz.analysis) return h('div.col', h('p.muted', 'We’ll use your latest skin analysis.'), analysisCard(wiz.analysis, { compact: true }), h('button.btn.primary.block', { onclick: () => next('concerns') }, 'Continue'),
+        h('button.btn.ghost.block', { onclick: () => go('#/analysis') }, 'Take a new selfie (paid re-check)'));
+      const st = await api.get('/skin/analysis/status');
       const btn = h('button.btn.primary.block', { disabled: !wiz.photo.result, onclick: () => withBusy(btn, async () => {
-        const f = new FormData();
-        f.set('photo', wiz.photo.result.blob, 'selfie.jpg');
-        f.set('metrics', JSON.stringify(wiz.photo.result.metrics));
-        try { wiz.analysis = (await api.upload('/skin/analysis', f)).analysis; next('concerns'); } catch (e) { err.show(e.message); }
+        try { wiz.analysis = (await uploadAnalysis(wiz.photo, wiz.photo.consent)).analysis; next('concerns'); } catch (e) { err.show(e.message); }
       }) }, 'Continue');
-      return h('div.col', h('h2', 'Upload a face photo'), selfiePicker(wiz.photo, () => { btn.disabled = false; }), err, btn);
+      return h('div.col', h('h2', 'Upload a face photo'), h('span.badge.ok', { style: { alignSelf: 'flex-start' } }, '🎁 Your first analysis is free'), selfiePicker(wiz.photo, () => { btn.disabled = false; }), consentBox(wiz.photo, st), err, btn);
     },
     concerns() {
       const err = errBox();

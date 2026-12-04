@@ -179,3 +179,33 @@ video.cam{width:100%;border-radius:14px;background:#000;transform:scaleX(-1)}
 .note{font-size:12px;color:var(--ink2);background:var(--soft);padding:10px 12px;border-radius:12px;margin-top:12px}
 .hero-cta{background:linear-gradient(120deg,#efe3f6,#f6e4e6);text-align:center;padding:22px 16px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---- photo viewer / highlights / compare ---- */
+.an-photo.zoomable{position:relative;border:0;padding:0;cursor:zoom-in}
+.an-photo img{aspect-ratio:3/4;object-fit:cover}
+.an-photo.zoomable .zoom-ic{position:absolute;right:6px;bottom:6px;background:rgba(255,255,255,.9);border-radius:50%;width:26px;height:26px;display:grid;place-items:center;color:var(--brand2)}
+.an-photo.zoomable .zoom-ic svg{width:15px;height:15px}
+.hl-badge{position:absolute;left:6px;top:6px;background:#e5586d;color:#fff;font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px}
+.an-photo{width:128px;height:170px}
+.an-top{align-items:start}
+.hl-layer{position:absolute;inset:0;pointer-events:none}.hl-layer.off{display:none}
+.hl{position:absolute;aspect-ratio:1;transform:translate(-50%,-50%);border:2.5px solid var(--c,#e5586d);border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.7),inset 0 0 8px rgba(255,255,255,.25);display:grid;place-items:center}
+.hl i{font-style:normal;position:absolute;top:-9px;right:-9px;background:var(--c,#e5586d);color:#fff;font-size:10px;font-weight:700;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;border:1.5px solid #fff}
+.hl-dot{flex:none;width:22px;height:22px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
+.legend{display:flex;gap:10px;align-items:flex-start;font-size:13.5px}
+.viewer{position:fixed;inset:0;background:#120d17;z-index:70;display:flex;flex-direction:column;align-items:center;overflow:auto;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.vbar{width:100%;max-width:520px;display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 6px}
+.vframe{position:relative;width:min(100%,520px,calc(66vh * .75));aspect-ratio:3/4;overflow:hidden;touch-action:none;background:#000;border-radius:12px;cursor:grab;flex:none}
+.vstage{position:absolute;inset:0;transform-origin:center;will-change:transform}
+.vstage img{width:100%;height:100%;object-fit:cover;display:block;user-select:none;-webkit-user-drag:none}
+.vtools{display:flex;gap:8px;align-items:center;padding:12px;flex-wrap:wrap;justify-content:center}
+.vlegend{width:100%;max-width:520px;padding:6px 16px;color:#fff}.vlegend .muted{color:#cfc4dc}
+.cmp-stage{position:relative;width:100%;aspect-ratio:3/4;border-radius:16px;overflow:hidden;background:#000;user-select:none}
+.cmp-layer{position:absolute;inset:0}.cmp-layer img{width:100%;height:100%;object-fit:cover;display:block}
+.cmp-layer .hl-layer{display:none}.cmp-stage.hl-on .cmp-layer .hl-layer{display:block}
+.cmp-handle{position:absolute;top:0;bottom:0;width:3px;background:#fff;box-shadow:0 0 8px rgba(0,0,0,.5);transform:translateX(-1.5px);pointer-events:none}
+.cmp-handle span{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;color:var(--brand2);width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.cmp-tag{position:absolute;top:10px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:3px 10px;border-radius:999px}.cmp-tag.l{left:10px}.cmp-tag.r{right:10px}
+input[type=range]{accent-color:var(--brand)}
+.adbanner{display:block;width:100%;text-align:left;border:0;border-radius:16px;padding:16px;color:#fff;cursor:pointer;background:linear-gradient(120deg,hsl(var(--h,280) 38% 55%),hsl(calc(var(--h,280) + 40) 45% 68%));box-shadow:var(--shadow);margin-top:12px}
+.adbanner b{display:block;font-size:17px}.adbanner span{opacity:.92;font-size:13px}.adbanner small{display:block;opacity:.8;font-size:10px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px}

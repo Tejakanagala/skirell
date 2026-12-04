@@ -10,10 +10,12 @@ Mobile-first web app (installable PWA) implementing the customer journey in
 | **Find Your Clinic** – PIN → clinics → slot → fee → pay → My Bookings → Get Directions | `clinics.js`, `bookings.js` |
 | **Shop Products** – rotating offers, sponsored brands, search, stock, cart, PIN delivery check, discounts, pay, order ID, tracking | `shop.js`, `server/routes/shop.js` |
 | **Ingredient Check** – checks an ingredient list against your skin profile | `ingredients.js`, `server/ingredients.js` |
-| **Skin Analysis** (separate Home action) – selfie → saved analysis → Update Selfie compares with previous | `analysis.js` |
+| **Skin Analysis** – 1st check free; selfie → score, **highlighted problem areas**, enlargeable photo, face report, improve options. Re-checks are paid; **progress chart + before/after slider + “what changed”** | `analysis.js`, `viewer.js`, `server/routes/skin.js`, `ai.js`, `report.js` |
 | **PMU Booking** – PIN + service → auto-match artist → accept/next → authorize payment → *Pending Acceptance* → artist accepts (charge) / expires (release) | `pmu.js`, `server/payments.js`, `portal.js` |
 | **Online Consultation** – doctor → slot → reason → fee → pay → reminder → join video | `consult.js` |
-| **Clinic Portal** – partners accept PMU requests, complete bookings; admin updates order status | `portal.js`, `server/routes/portal.js` |
+| **Clinic Portal** – partners accept PMU requests, complete bookings | `portal.js`, `server/routes/portal.js` |
+| **Back office** `/staff` (employees) → proposals; `/superadmin` approves, activity log | `web/staff/`, `server/routes/staff.js`, `server/staff/resources.js` |
+| **Website** skirell.com (home, pricing, partner enquiry, privacy/terms/refund templates) | `web/index.html`, `web/css/site.css` |
 
 ## Stack
 Node 22 · Express · SQLite (`node:sqlite`, no native build) · vanilla ES-module frontend (no build step) · Razorpay · MSG91 (OTP) · Docker + Caddy (auto-HTTPS) on a Vultr VPS.
@@ -21,8 +23,9 @@ Node 22 · Express · SQLite (`node:sqlite`, no native build) · vanilla ES-modu
 ## Run locally
 ```bash
 npm install
-npm run dev          # http://localhost:3000  – mock payments, OTP printed in the toast/console
-npm test             # 10 end-to-end API tests
+npm run dev          # website: http://localhost:3000   app: /app/   staff: /staff/   super admin: /superadmin/
+npm run staff:create -- you@skirell.com 'LongPassword1' superadmin   # back-office login
+npm test             # 15 end-to-end API tests
 ```
 With no Razorpay keys the server uses a **mock gateway** (a "Test payment" sheet). With `NODE_ENV=production` the server refuses to start unless real secrets, OTP provider and Razorpay keys are configured.
 
