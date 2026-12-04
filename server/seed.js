@@ -1,0 +1,82 @@
+// SAMPLE catalogue so the app is usable on first run. Replace with your real partners/products
+// (see docs/OPERATIONS.md). All names below are fictional.
+import { q, tx } from './db.js';
+
+const clinics = [
+  ['Aura Skin & Hair Clinic', '500081', 'Hyderabad', 'Plot 12, Madhapur Main Rd, Madhapur', 'Dermatologist-led clinic for acne, pigmentation, hair fall and laser treatments.', 60000, 17.4484, 78.3908, 270],
+  ['Glow Dermatology Studio', '500034', 'Hyderabad', 'Road No. 12, Banjara Hills', 'Medical and cosmetic dermatology with a focus on sensitive skin.', 80000, 17.4126, 78.4482, 300],
+  ['Clear Skin Centre', '500032', 'Hyderabad', 'Gachibowli Circle, Gachibowli', 'Acne scar, peels and hair restoration consultations.', 50000, 17.4401, 78.3489, 20],
+  ['DermaCare Indiranagar', '560038', 'Bengaluru', '100 Feet Rd, Indiranagar', 'Skin, hair and aesthetic dermatology under one roof.', 70000, 12.9719, 77.6412, 150],
+  ['Radiance Skin Clinic', '560034', 'Bengaluru', '5th Block, Koramangala', 'Pigmentation, melasma and anti-ageing programmes.', 65000, 12.9352, 77.6245, 190],
+  ['Lumière Aesthetic Clinic', '400050', 'Mumbai', 'Hill Road, Bandra West', 'Advanced aesthetic and dermatology treatments.', 90000, 19.0596, 72.8295, 330],
+  ['SkinFirst Dermatology', '400001', 'Mumbai', 'Fort, near CST', 'General dermatology and paediatric skin care.', 55000, 18.9402, 72.8347, 80],
+  ['Nova Skin Institute', '110017', 'New Delhi', 'Malviya Nagar Market', 'Acne, hair and laser hair removal.', 75000, 28.5355, 77.2100, 200],
+  ['Pure Derm Clinic', '110001', 'New Delhi', 'Connaught Place, Block A', 'Evidence-based dermatology for all ages.', 80000, 28.6315, 77.2167, 40],
+  ['Chennai Skin & Cosmetology', '600034', 'Chennai', 'Nungambakkam High Rd', 'Skin, hair and cosmetology consultations.', 60000, 13.0604, 80.2496, 110],
+  ['Pune Derma Wellness', '411001', 'Pune', 'Camp, MG Road', 'Dermatology and trichology services.', 55000, 18.5167, 73.8808, 20],
+  ['Kolkata Skin Care Hub', '700019', 'Kolkata', 'Ballygunge Circular Rd', 'Dermatology and aesthetic procedures.', 50000, 22.5322, 88.3639, 60],
+];
+const doctors = [
+  ['Dr. Anjali Rao (sample)', 'Dermatologist', 12, 50000, 'Acne, pigmentation and sensitive-skin care.', 'English, Hindi, Telugu', 4.8],
+  ['Dr. Rohit Mehta (sample)', 'Dermatologist & Trichologist', 9, 45000, 'Hair fall, dandruff and scalp conditions.', 'English, Hindi, Gujarati', 4.7],
+  ['Dr. Kavya Iyer (sample)', 'Cosmetic Dermatologist', 15, 70000, 'Anti-ageing, scars and procedures planning.', 'English, Tamil, Kannada', 4.9],
+  ['Dr. Sana Khan (sample)', 'Dermatologist', 7, 40000, 'Eczema, rosacea and barrier repair.', 'English, Hindi, Urdu', 4.6],
+  ['Dr. Arjun Das (sample)', 'Dermatologist', 11, 50000, 'Acne scars, melasma and general dermatology.', 'English, Bengali, Hindi', 4.7],
+];
+const pmuServices = [
+  ['Eyebrow microblading', 'Hair-stroke semi-permanent brows. Includes patch test consult.', 800000, 150],
+  ['Powder / ombré brows', 'Soft shaded brow finish.', 900000, 150],
+  ['Lip blush', 'Semi-permanent natural lip tint.', 700000, 120],
+  ['Eyeliner enhancement', 'Lash-line definition.', 500000, 90],
+];
+const artists = [
+  ['Meera Kapoor (sample)', 'Ink & Arch Studio', 'Jubilee Hills, Hyderabad', '500033', 4.9, 'Certified PMU artist, 8 years experience.', [1, 2, 3], 17.4325, 78.4071, 8],
+  ['Tara Nair (sample)', 'Brow Theory', 'Madhapur, Hyderabad', '500081', 4.7, 'Specialises in natural lip blush.', [3, 4], 17.4486, 78.3911, 5],
+  ['Isha Verma (sample)', 'Pigment Lab', 'Indiranagar, Bengaluru', '560038', 4.8, 'Brow specialist with a clean, natural style.', [1, 2], 12.9784, 77.6408, 7],
+  ['Nisha Rao (sample)', 'Arc & Line Studio', 'Bandra, Mumbai', '400050', 4.9, 'Microblading and ombré expert.', [1, 2, 3, 4], 19.0607, 72.8362, 10],
+  ['Pooja Sethi (sample)', 'Studio Sethi', 'Saket, New Delhi', '110017', 4.6, 'Lip and eyeliner enhancement.', [3, 4], 28.5245, 77.2066, 6],
+  ['Divya Menon (sample)', 'The Brow Room', 'T. Nagar, Chennai', '600017', 4.8, 'Brow and lip PMU.', [1, 2, 3], 13.0418, 80.2341, 6],
+];
+const brands = [['Luma Labs', 'Barrier-first skincare', 1, 275], ['Veda Naturals', 'Gentle botanical care', 1, 140], ['DermaPure', 'Clinical-grade basics', 0, 200], ['SunSafe', 'Everyday sun protection', 0, 40]];
+
+// [sku, brand, name, category, price, mrp, stock, ingredients, desc, tags, hue, size]
+const products = [
+  ['LL-CLN-01', 'Luma Labs', 'Barrier Gentle Cleanser', 'cleanser', 34900, 42900, 40, 'Water, Glycerin, Cocamidopropyl Betaine, Panthenol, Ceramide NP, Allantoin, Phenoxyethanol', 'Low-foam cleanser that cleans without stripping.', ['dry', 'normal', 'sensitive', 'barrier', 'hydration', 'redness'], 275, '150 ml'],
+  ['DP-CLN-02', 'DermaPure', 'Oil Control Gel Cleanser', 'cleanser', 29900, 34900, 55, 'Water, Glycerin, Sodium Cocoyl Isethionate, Salicylic Acid, Niacinamide, Zinc PCA, Phenoxyethanol', 'Salicylic acid gel cleanser for oily, breakout-prone skin.', ['oily', 'combination', 'acne', 'pores'], 200, '150 ml'],
+  ['VN-CLN-03', 'Veda Naturals', 'Soothing Cica Cleanser', 'cleanser', 31900, 36900, 30, 'Water, Glycerin, Coco-Glucoside, Centella Asiatica Extract, Madecassoside, Panthenol, Phenoxyethanol', 'Calming cleanser for reactive skin.', ['sensitive', 'redness', 'barrier', 'normal', 'combination'], 140, '120 ml'],
+  ['LL-SRM-04', 'Luma Labs', 'Hydra Boost Serum', 'serum', 69900, 84900, 35, 'Water, Glycerin, Sodium Hyaluronate, Panthenol, Betaine, Allantoin, Phenoxyethanol', 'Multi-weight hyaluronic acid serum for lasting hydration.', ['dry', 'normal', 'combination', 'sensitive', 'hydration', 'barrier'], 275, '30 ml'],
+  ['DP-SRM-05', 'DermaPure', 'Niacinamide 10% Serum', 'serum', 59900, 69900, 50, 'Water, Niacinamide, Zinc PCA, Glycerin, Panthenol, Phenoxyethanol', 'Balances oil, refines pores and evens tone.', ['oily', 'combination', 'normal', 'acne', 'pores', 'tone', 'texture', 'pigmentation'], 200, '30 ml'],
+  ['LL-SRM-06', 'Luma Labs', 'Bright Tone Vitamin C Serum', 'serum', 79900, 94900, 20, 'Water, Ascorbyl Glucoside, Glycerin, Ferulic Acid, Tocopherol, Phenoxyethanol', 'Gentle vitamin C derivative for dullness and dark spots.', ['normal', 'dry', 'combination', 'tone', 'pigmentation'], 40, '30 ml'],
+  ['VN-MST-07', 'Veda Naturals', 'Ceramide Barrier Cream', 'moisturizer', 49900, 59900, 45, 'Water, Squalane, Glycerin, Ceramide NP, Ceramide AP, Panthenol, Centella Asiatica Extract, Phenoxyethanol', 'Rich barrier cream for dry and sensitive skin.', ['dry', 'sensitive', 'barrier', 'hydration', 'redness', 'normal'], 140, '50 g'],
+  ['DP-MST-08', 'DermaPure', 'Oil-Free Gel Moisturiser', 'moisturizer', 39900, 46900, 60, 'Water, Glycerin, Niacinamide, Sodium Hyaluronate, Dimethicone, Phenoxyethanol', 'Weightless gel for oily and combination skin.', ['oily', 'combination', 'normal', 'pores', 'acne', 'hydration'], 200, '50 g'],
+  ['LL-MST-09', 'Luma Labs', 'Daily Hydra Cream', 'moisturizer', 44900, 52900, 38, 'Water, Glycerin, Squalane, Sodium Hyaluronate, Panthenol, Allantoin, Phenoxyethanol', 'Balanced everyday cream with humectants and emollients.', ['normal', 'combination', 'dry', 'hydration', 'sensitive', 'texture'], 275, '50 g'],
+  ['SS-SPF-10', 'SunSafe', 'Mineral Sunscreen SPF 50 PA++++', 'sunscreen', 54900, 64900, 70, 'Zinc Oxide, Titanium Dioxide, Squalane, Glycerin, Tocopherol, Phenoxyethanol', 'Gentle mineral sunscreen, no white cast tint.', ['sensitive', 'dry', 'normal', 'redness', 'barrier', 'pigmentation', 'tone', 'aging'], 40, '50 g'],
+  ['SS-SPF-11', 'SunSafe', 'Matte Gel Sunscreen SPF 50', 'sunscreen', 49900, 57900, 80, 'Water, Avobenzone, Dimethicone, Niacinamide, Glycerin, Phenoxyethanol, Fragrance', 'Light matte gel sunscreen for oily skin.', ['oily', 'combination', 'acne', 'pores'], 40, '50 g'],
+  ['DP-TRT-12', 'DermaPure', 'Retinol 0.3% Night Serum', 'treatment', 79900, 94900, 25, 'Water, Squalane, Retinol, Glycerin, Tocopherol, Panthenol, Phenoxyethanol', 'Beginner-friendly retinol for texture, lines and marks.', ['normal', 'combination', 'oily', 'texture', 'aging', 'pigmentation', 'acne', 'strong'], 200, '30 ml'],
+  ['VN-TRT-13', 'Veda Naturals', 'Azelaic & Cica Night Gel', 'treatment', 64900, 74900, 22, 'Water, Glycerin, Azelaic Acid, Centella Asiatica Extract, Niacinamide, Panthenol, Phenoxyethanol', 'Gentle night treatment for redness and uneven tone.', ['sensitive', 'redness', 'pigmentation', 'acne', 'tone', 'dry', 'combination'], 140, '30 ml'],
+  ['DP-MSK-14', 'DermaPure', 'Gentle Lactic Exfoliating Mask', 'mask', 59900, 69900, 18, 'Water, Lactic Acid, Glycerin, Kaolin, Panthenol, Allantoin, Phenoxyethanol', 'Weekly low-strength AHA mask for smoother texture.', ['normal', 'dry', 'combination', 'sensitive', 'texture', 'tone'], 200, '50 g'],
+  ['VN-MSK-15', 'Veda Naturals', 'Clay Balance Mask', 'mask', 44900, 52900, 27, 'Kaolin, Bentonite, Water, Glycerin, Salicylic Acid, Zinc PCA, Phenoxyethanol', 'Weekly clay mask for oil and pores.', ['oily', 'combination', 'acne', 'pores'], 140, '60 g'],
+  ['LL-HR-16', 'Luma Labs', 'Scalp Care Anti-Dandruff Shampoo', 'hair', 39900, 46900, 33, 'Water, Sodium Cocoyl Isethionate, Zinc Pyrithione, Panthenol, Glycerin, Fragrance', 'Daily-use shampoo for flakes and itchy scalp.', ['hair', 'oily', 'normal'], 275, '200 ml'],
+  ['VN-HR-17', 'Veda Naturals', 'Peptide Hair Density Serum', 'hair', 79900, 94900, 15, 'Water, Alcohol Denat., Glycerin, Panthenol, Copper Tripeptide-1, Caffeine, Fragrance', 'Scalp serum to support thicker-looking hair.', ['hair'], 140, '60 ml'],
+  ['DP-LIP-18', 'DermaPure', 'Lip Barrier Balm', 'moisturizer', 19900, 24900, 0, 'Petrolatum, Squalane, Ceramide NP, Tocopherol', 'Repair balm for dry lips.', ['dry', 'barrier', 'sensitive'], 200, '10 g'],
+];
+const offers = [
+  ['Hydration Week', '15% off all moisturisers', 15, 'moisturizer', null, 275],
+  ['Sun Season', '10% off sunscreens', 10, 'sunscreen', null, 40],
+  ['Luma Labs Launch', '12% off the whole brand', 12, null, 'Luma Labs', 300],
+];
+const serviceable = [['500', 'Hyderabad'], ['560', 'Bengaluru'], ['400', 'Mumbai'], ['110', 'Delhi'], ['600', 'Chennai'], ['411', 'Pune'], ['700', 'Kolkata'], ['380', 'Ahmedabad'], ['302', 'Jaipur']];
+
+export function seedSampleData() {
+  if (q.get('SELECT COUNT(*) c FROM clinics').c) return;
+  tx(() => {
+    clinics.forEach((c, i) => q.run('INSERT INTO clinics(name,pin,city,address,description,fee,lat,lng,phone,hours,hue) VALUES(?,?,?,?,?,?,?,?,?,?,?)', c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], '+91 90000 0' + String(1000 + i), 'Mon–Sat 10:00–18:00', c[8] % 360));
+    doctors.forEach((d) => q.run('INSERT INTO doctors(name,speciality,experience,fee,bio,languages,rating) VALUES(?,?,?,?,?,?,?)', ...d));
+    pmuServices.forEach((s) => q.run('INSERT INTO pmu_services(name,description,price,duration_min) VALUES(?,?,?,?)', ...s));
+    artists.forEach((a) => q.run('INSERT INTO artists(name,studio,studio_address,pin,rating,bio,services,lat,lng,experience) VALUES(?,?,?,?,?,?,?,?,?,?)', a[0], a[1], a[2], a[3], a[4], a[5], JSON.stringify(a[6]), a[7], a[8], a[9]));
+    brands.forEach((b) => q.run('INSERT INTO brands(name,tagline,sponsored,hue) VALUES(?,?,?,?)', ...b));
+    products.forEach((p) => q.run('INSERT INTO products(sku,brand,name,category,price,mrp,stock,ingredients,description,tags,hue,size) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], JSON.stringify(p[9]), p[10], p[11]));
+    offers.forEach((o) => q.run('INSERT INTO offers(title,subtitle,percent,category,brand,hue) VALUES(?,?,?,?,?,?)', ...o));
+    serviceable.forEach((s) => q.run('INSERT INTO serviceable(prefix,city) VALUES(?,?)', ...s));
+  });
+}
