@@ -1,0 +1,113 @@
+import { h, icon, ring, authImg, sheet, toast, spinner } from './ui.js';
+import { session } from './api.js';
+import { processSelfie } from './skinimg.js';
+import { back, go } from './router.js';
+
+export const pageHead = (title, { fallback = '#/', right } = {}) =>
+  h('div.pagehead', h('button.iconbtn', { 'aria-label': 'Back', onclick: () => back(fallback) }, icon('back')), h('h1.grow', title), right);
+
+export function errBox() {
+  const el = h('div.err', { role: 'alert' });
+  el.show = (m) => { el.textContent = m || ''; };
+  return el;
+}
+export async function withBusy(btn, fn) {
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Please wait…';
+  try { return await fn(); } finally { btn.disabled = false; btn.textContent = label; }
+}
+
+export function findingIcon(k) {
+  return { hydration: 'drop', oil: 'dots', texture: 'dots', sensitivity: 'leaf' }[k];
+}
+
+export function analysisCard(a, { onBuild, compact } = {}) {
+  const f = a.findings, delta = a.delta;
+  const rows = [['Hydration', f.hydration, 'drop'], ['Oil Level', f.oil, 'drop'], ['Texture', f.texture, 'dots'], ['Sensitivity', f.sensitivity, 'leaf']];
+  return h('div.card',
+    h('div.row.between', h('h2', 'Your Skin Analysis'), h('span.small', 'Analysis date: ' + new Date(a.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }))),
+    h('div.an-top',
+      h('div.an-photo', a.hasPhoto ? authImg(`/api/skin/photo/${a.id}`, session.token, 'Your selfie') : icon('user')),
+      h('div', h('div.small.center', { style: { fontWeight: 600 } }, 'Skin Health Score'),
+        h('div.ring', ring(a.score), h('div.num', h('b', `${a.score}`), h('span', '/100'), h('span', { style: { color: '#7a64a8', fontWeight: 600 } }, a.band))),
+        delta != null && h('div.small.center.delta.' + (delta >= 0 ? 'up' : 'down'), `${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)} vs last`))),
+    h('div.findings', h('div.k', 'Key Findings'), h('div.fgrid', rows.map(([k, v, ic]) => h('div.finding', icon(ic), h('span', h('span.muted', `${k}: `), h('b', v)))))),
+    h('div.overall', icon('clipboard'), h('div', h('b', 'Overall: ' + a.overall), h('div', a.summary))),
+    !compact && h('div.mt12', h('div', { style: { fontWeight: 600, marginBottom: '8px' } }, 'Focus Areas'), h('div.pills', a.focus.map((x) => h('span.pill', x)))),
+    onBuild && h('button.btn.primary.block.mt12', { onclick: onBuild }, icon('clipboard'), 'Build My Plan', h('span.grow'), icon('chev')),
+    h('p.small.muted.mt8', 'Cosmetic estimate from your answers and selfie. Not a medical diagnosis.'));
+}
+
+// Camera sheet (getUserMedia) → resolves a File or null
+export function openCamera() {
+  return new Promise((resolve) => {
+    let stream, done = false, closeRef;
+    const fin = (v, close) => { if (done) return; done = true; stream?.getTracks().forEach((t) => t.stop()); resolve(v); close?.(); };
+    const video = h('video.cam', { autoplay: true, playsinline: true, muted: true });
+    sheet((close) => (closeRef = close, h('div.col', h('h3', 'Take a selfie'), video,
+      h('p.small.muted', 'Face the window or natural light. No filters, no makeup if possible.'),
+      h('div.row', h('button.btn.ghost.grow', { onclick: () => fin(null, close) }, 'Cancel'),
+        h('button.btn.primary.grow', { onclick: () => {
+          const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
+          const x = c.getContext('2d'); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(video, 0, 0);
+          c.toBlob((b) => fin(new File([b], 'selfie.jpg', { type: 'image/jpeg' }), close), 'image/jpeg', 0.92);
+        } }, 'Capture')))), { onClose: () => fin(null) });
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } }, audio: false })
+      .then((s) => { stream = s; video.srcObject = s; })
+      .catch(() => { toast('Camera not available. Use "Upload photo" instead.', 'bad'); fin(null, closeRef); });
+  });
+}
+
+// Selfie picker. state.result = {blob, metrics, preview, luma} once a photo is processed.
+export function selfiePicker(state, onChange) {
+  const prev = h('div.selfie-prev', icon('camera'));
+  const warn = h('div.note.hidden');
+  const input = h('input', { type: 'file', accept: 'image/*', capture: 'user', class: 'hidden' });
+  const gallery = h('input', { type: 'file', accept: 'image/*', class: 'hidden' });
+  async function take(file) {
+    if (!file) return;
+    try {
+      prev.replaceChildren(spinner());
+      state.result = await processSelfie(file);
+      prev.replaceChildren(h('img', { src: state.result.preview, alt: 'Your selfie preview' }));
+      const l = state.result.luma;
+      warn.classList.toggle('hidden', !(l < 70 || l > 215));
+      warn.textContent = l < 70 ? 'This photo looks dark. For a better estimate, retake in bright, even light.' : 'This photo looks over-exposed. Try softer light, away from direct flash.';
+      onChange?.(state.result);
+    } catch (e) { prev.replaceChildren(icon('camera')); toast(e.message, 'bad'); }
+  }
+  input.onchange = () => take(input.files[0]);
+  gallery.onchange = () => take(gallery.files[0]);
+  const camBtn = h('button.btn.primary.grow', { onclick: async () => {
+    if (navigator.mediaDevices?.getUserMedia) take(await openCamera()); else input.click();
+  } }, icon('camera'), 'Take selfie');
+  const el = h('div.col', prev, warn,
+    h('ul.tips', h('li', 'Face the camera straight on, in natural light'), h('li', 'Remove glasses, tie hair back, no filters'), h('li', 'Your photo is private and only used for your analysis')),
+    h('div.row', camBtn, h('button.btn.ghost.grow', { onclick: () => gallery.click() }, 'Upload photo')), input, gallery);
+  return el;
+}
+
+export function slotPicker({ days, loadSlots, onPick, labelFn }) {
+  let day = days[0], picked = null;
+  const dayRow = h('div.days', { role: 'tablist' });
+  const grid = h('div.slots');
+  const info = h('p.small.muted.mt8');
+  async function draw() {
+    dayRow.replaceChildren(...days.map((d) => {
+      const p = new Date(d + 'T12:00:00+05:30');
+      return h('button.day' + (d === day ? '.on' : ''), { role: 'tab', 'aria-selected': d === day, onclick: () => { day = d; picked = null; onPick(null); draw(); } },
+        h('small', p.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'Asia/Kolkata' })), h('b', p.toLocaleDateString('en-IN', { day: 'numeric', timeZone: 'Asia/Kolkata' })), h('small', p.toLocaleDateString('en-IN', { month: 'short', timeZone: 'Asia/Kolkata' })));
+    }));
+    grid.replaceChildren(spinner());
+    const slots = await loadSlots(day);
+    info.textContent = slots.length ? '' : 'Closed on this day. Pick another date.';
+    grid.replaceChildren(...slots.map((s) => h('button.slot' + (picked === s.start ? '.on' : ''), { disabled: !s.available, onclick: () => { picked = s.start; onPick(s.start); draw(); } }, labelFn(s.label))));
+  }
+  draw();
+  return h('div', dayRow, grid, info);
+}
+
+export function requireLoginNote() {
+  return h('div.card.center', h('p', 'Please log in to continue.'), h('button.btn.primary', { onclick: () => go(`#/login?next=${encodeURIComponent(location.hash)}`) }, 'Log in'));
+}

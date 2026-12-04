@@ -31,6 +31,12 @@ r.post('/', wrap(async (req, res) => {
     serviceId = s.id; amount = s.price; duration = s.duration_min; title = `${s.name} – ${t.studio}`;
   }
   if (kind === 'consult' && str(req.body.reason, 600).length < 5) throw bad('Please describe the reason for consultation');
+  // retry after a failed/abandoned payment: reuse the user's own unpaid hold on this slot
+  const own = q.get("SELECT * FROM bookings WHERE user_id=? AND kind=? AND target_id=? AND slot_start=? AND status='pending_payment'", req.user.id, kind, targetId, slot);
+  if (own) {
+    q.run('UPDATE bookings SET created_at=?, reason=?, amount=?, service_id=?, title=?, duration_min=? WHERE id=?', Date.now(), str(req.body.reason, 600) || null, amount, serviceId, title, duration, own.id);
+    return res.json({ kind: 'booking', refId: own.id, amount });
+  }
   if (!isValidSlot(kind, targetId, slot)) throw conflict('That time slot is no longer available. Please pick another.');
   try {
     const info = q.run("INSERT INTO bookings(ref,user_id,kind,target_id,service_id,title,slot_start,duration_min,reason,amount,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'pending_payment',?,?)",

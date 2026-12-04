@@ -1,0 +1,10 @@
+{
+  "name": "Skirell",
+  "short_name": "Skirell",
+  "description": "Skin · Hair · Aesthetics",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7ece8",
+  "theme_color": "#9a87bc",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

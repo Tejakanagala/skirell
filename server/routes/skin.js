@@ -78,6 +78,21 @@ r.post('/analysis', upload.single('photo'), wrap(async (req, res) => {
   res.json({ analysis: out(q.get('SELECT * FROM analyses WHERE id=?', Number(info.lastInsertRowid))), quizDone: !!prof });
 }));
 
+// Attach/replace concerns on an existing analysis and recompute (wizard: photo first, then concerns)
+r.put('/analysis/:id/concerns', (req, res) => {
+  const a = q.get('SELECT * FROM analyses WHERE id=? AND user_id=?', Number(req.params.id), req.user.id);
+  if (!a) throw notFound();
+  const concerns = validateConcerns(req.body.concerns);
+  if (!concerns) throw bad('Invalid concerns');
+  const prof = q.get('SELECT * FROM skin_profiles WHERE user_id=?', req.user.id);
+  const m = jparse(a.metrics, {});
+  const type = prof ? { type: prof.skin_type, label: prof.skin_label } : { type: 'normal', label: 'Normal' };
+  const r2 = analyse({ type, quiz: prof ? jparse(prof.quiz, null) : null, metrics: m, concerns });
+  q.run('UPDATE analyses SET score=?,band=?,hydration=?,oil=?,texture=?,sensitivity=?,overall=?,summary=?,focus=?,concerns=?,extreme=? WHERE id=?',
+    r2.score, r2.band, r2.hydration, r2.oil, r2.texture, r2.sensitivity, r2.overall, r2.summary, JSON.stringify(r2.focus), JSON.stringify(concerns), r2.extreme ? 1 : 0, a.id);
+  res.json({ analysis: out(q.get('SELECT * FROM analyses WHERE id=?', a.id)) });
+});
+
 r.get('/analysis/latest', (req, res) => {
   res.json({ analysis: out(q.get('SELECT * FROM analyses WHERE user_id=? ORDER BY id DESC LIMIT 1', req.user.id)) });
 });

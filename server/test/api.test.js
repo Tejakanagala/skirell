@@ -190,6 +190,8 @@ test('clinic: pin search, slot, payment, double-booking blocked, cancel', async 
   const b = await call('POST', '/api/bookings', { token, body: { kind: 'clinic', targetId: cl[0].id, slot } });
   assert.equal(b.status, 200);
   assert.equal(b.amount, cl[0].fee);
+  const retry = await call('POST', '/api/bookings', { token, body: { kind: 'clinic', targetId: cl[0].id, slot } });
+  assert.equal(retry.refId, b.refId, 'retry reuses own hold');
   const u2 = await newUser();
   assert.equal((await call('POST', '/api/bookings', { token: u2.token, body: { kind: 'clinic', targetId: cl[0].id, slot } })).status, 409);
   assert.equal((await pay(token, 'booking', b.refId)).status, 'captured');
