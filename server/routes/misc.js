@@ -7,6 +7,7 @@ import { publicUser } from '../auth.js';
 import { analysisOut } from './skin.js';
 import { planView } from './plan.js';
 import { bookingOut } from './bookings.js';
+import { activeAds } from './shop.js';
 import { jparse, str } from '../util.js';
 
 const r = Router();
@@ -15,10 +16,11 @@ r.get('/home', (req, res) => {
   const u = req.user;
   const prof = q.get('SELECT * FROM skin_profiles WHERE user_id=?', u.id);
   const analysis = analysisOut(q.get('SELECT * FROM analyses WHERE user_id=? ORDER BY id DESC LIMIT 1', u.id));
+  const analysisCount = q.get('SELECT COUNT(*) c FROM analyses WHERE user_id=?', u.id).c;
   const plan = planView(u.id);
   const next = q.get("SELECT * FROM bookings WHERE user_id=? AND status IN ('confirmed','pending_acceptance') AND slot_start>? ORDER BY slot_start LIMIT 1", u.id, new Date(Date.now() - 3600e3).toISOString());
   res.json({
-    user: publicUser(u), analysis, avatar: jparse(prof?.avatar), skinLabel: prof?.skin_label || null,
+    user: publicUser(u), analysis, analysisCount, ads: activeAds('home'), avatar: jparse(prof?.avatar), skinLabel: prof?.skin_label || null,
     plan: plan && plan.saved ? { package: plan.packageName, weekNo: plan.weekNo, weeks: plan.weeks, today: plan.today, streak: plan.streak } : null,
     hasUnsavedPlan: !!(plan && !plan.saved),
     nextBooking: next ? bookingOut(next) : null,

@@ -3,7 +3,7 @@ import * as gw from './razorpay.js';
 import { HttpError, bad, conflict, notFound, jparse, forbidden } from './util.js';
 import { config } from './config.js';
 import { notify } from './notify.js';
-import { PACKAGES, buildRoutine } from './routine.js';
+import { packageName, buildRoutine } from './routine.js';
 import crypto from 'node:crypto';
 
 const DONE_PAY = ['captured', 'authorized'];
@@ -12,7 +12,11 @@ const DONE_PAY = ['captured', 'authorized'];
 export function loadPayable(kind, id) {
   if (kind === 'package') {
     const r = q.get('SELECT * FROM plan_purchases WHERE id=?', id);
-    return r && { userId: r.user_id, amount: r.amount, payable: r.status === 'pending_payment', desc: `Skirell ${PACKAGES[r.package]?.name} plan`, manual: false };
+    return r && { userId: r.user_id, amount: r.amount, payable: r.status === 'pending_payment', desc: `Skirell ${packageName(r.package)} plan`, manual: false };
+  }
+  if (kind === 'analysis') {
+    const r = q.get('SELECT * FROM analysis_credits WHERE id=?', id);
+    return r && { userId: r.user_id, amount: r.amount, payable: r.status === 'pending_payment', desc: 'Skirell skin re-check (AI analysis)', manual: false };
   }
   if (kind === 'order') {
     const r = q.get('SELECT * FROM orders WHERE id=?', id);
@@ -90,7 +94,9 @@ function fulfill(kind, refId, payStatus) {
     if (pp.status === 'paid') return;
     q.run("UPDATE plan_purchases SET status='paid' WHERE id=?", refId);
     createPlan(pp);
-    notify(pp.user_id, 'Plan activated', `Your ${PACKAGES[pp.package].name} plan is ready. Save it to add it to Home.`, '#/curate/plan');
+    notify(pp.user_id, 'Plan activated', `Your ${packageName(pp.package)} plan is ready. Save it to add it to Home.`, '#/curate/plan');
+  } else if (kind === 'analysis') {
+    q.run("UPDATE analysis_credits SET status='paid' WHERE id=? AND status='pending_payment'", refId);
   } else if (kind === 'order') {
     const o = q.get('SELECT * FROM orders WHERE id=?', refId);
     if (o.status !== 'pending_payment') return;

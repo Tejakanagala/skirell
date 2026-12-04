@@ -10,7 +10,7 @@ export function scheduleReminder(plan) {
   if (at <= now) at.setDate(at.getDate() + 1);
   timer = setTimeout(() => {
     const msg = 'Time for your Skirell routine ✨';
-    if ('Notification' in window && Notification.permission === 'granted') new Notification('Skirell', { body: msg, icon: '/icon.svg' });
+    if ('Notification' in window && Notification.permission === 'granted') new Notification('Skirell', { body: msg, icon: '/app/icon.svg' });
     else toast(msg);
     scheduleReminder(plan);
   }, Math.min(at - now, 2 ** 31 - 1));

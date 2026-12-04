@@ -1,16 +1,12 @@
 import { Router } from 'express';
 import { q } from '../db.js';
 import { acceptPmu, releaseBooking } from '../payments.js';
-import { requireRole } from '../auth.js';
-import { orderOut } from './shop.js';
-import { notify } from '../notify.js';
 import { wrap, notFound, conflict, bad, jparse } from '../util.js';
 
 export const portal = Router();
 const KIND = { clinic: 'clinic', artist: 'pmu', doctor: 'consult' };
 
 function mine(user) {
-  if (user.role === 'admin') return { all: true };
   if (user.role === 'partner' && KIND[user.partner_kind]) return { kind: KIND[user.partner_kind], id: user.partner_id };
   return null;
 }
@@ -52,19 +48,3 @@ portal.post('/bookings/:id/complete', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// ---- admin: order fulfilment ----
-export const admin = Router();
-admin.use(requireRole('admin'));
-admin.get('/orders', (_req, res) => res.json({ items: q.all("SELECT * FROM orders WHERE status NOT IN ('pending_payment','cancelled') ORDER BY id DESC LIMIT 100").map(orderOut) }));
-admin.post('/orders/:id/status', (req, res) => {
-  const o = q.get('SELECT * FROM orders WHERE id=?', Number(req.params.id));
-  const next = req.body.status;
-  const flow = ['placed', 'packed', 'shipped', 'delivered'];
-  if (!o) throw notFound();
-  if (!flow.includes(next) || flow.indexOf(next) !== flow.indexOf(o.status) + 1) throw bad(`Order is ${o.status}; next step must follow the flow`);
-  const tl = jparse(o.timeline, []);
-  tl.push({ status: next, at: Date.now() });
-  q.run('UPDATE orders SET status=?, timeline=? WHERE id=?', next, JSON.stringify(tl), o.id);
-  notify(o.user_id, `Order ${next}`, `Your order ${o.order_no} is ${next}.`, '#/orders');
-  res.json({ ok: true });
-});

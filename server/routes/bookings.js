@@ -26,7 +26,7 @@ r.post('/', wrap(async (req, res) => {
   if (kind === 'clinic') { amount = t.fee; title = `Clinic visit – ${t.name}`; }
   else if (kind === 'consult') { amount = t.fee; title = `Online consultation – ${t.name}`; duration = 30; }
   else {
-    const s = q.get('SELECT * FROM pmu_services WHERE id=?', Number(req.body.serviceId));
+    const s = q.get('SELECT * FROM pmu_services WHERE id=? AND active=1', Number(req.body.serviceId));
     if (!s) throw bad('Choose a PMU service');
     serviceId = s.id; amount = s.price; duration = s.duration_min; title = `${s.name} – ${t.studio}`;
   }

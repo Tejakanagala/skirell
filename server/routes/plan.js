@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { q } from '../db.js';
-import { PACKAGES } from '../routine.js';
+import { listPackages, getPackage, packageName } from '../routine.js';
 import { wrap, bad, notFound, jparse, istDay, istDow, conflict } from '../util.js';
 
 const r = Router();
@@ -24,7 +24,7 @@ export function planView(userId) {
   if (!p) return null;
   const prods = Object.fromEntries(q.all('SELECT id,brand,name,category,price,size,hue,stock FROM products').map((x) => [x.id, x]));
   const steps = jparse(p.routine, []).map((s) => ({ ...s, product: s.productId ? prods[s.productId] || null : null }));
-  const view = { id: p.id, package: p.package, packageName: PACKAGES[p.package]?.name, weeks: p.weeks, saved: !!p.saved, createdAt: p.created_at, steps, productIds: jparse(p.products, []), reminders: { enabled: !!p.reminders_enabled, time: p.reminder_time } };
+  const view = { id: p.id, package: p.package, packageName: packageName(p.package), weeks: p.weeks, saved: !!p.saved, createdAt: p.created_at, steps, productIds: jparse(p.products, []), reminders: { enabled: !!p.reminders_enabled, time: p.reminder_time } };
   const day = istDay();
   const today = todaySteps(view, day);
   const ck = q.get('SELECT * FROM checkins WHERE user_id=? AND day=?', userId, day);
@@ -36,10 +36,10 @@ export function planView(userId) {
   return view;
 }
 
-r.get('/packages', (_req, res) => res.json({ packages: Object.values(PACKAGES).map(({ steps, maxProducts, ...p }) => p) }));
+r.get('/packages', (_req, res) => res.json({ packages: listPackages().map(({ steps, maxProducts, ...p }) => p) }));
 
 r.post('/checkout', (req, res) => {
-  const pkg = PACKAGES[req.body.package];
+  const pkg = getPackage(req.body.package);
   if (!pkg) throw bad('Choose a package');
   if (!q.get('SELECT 1 x FROM analyses WHERE user_id=?', req.user.id)) throw bad('Complete your skin analysis first');
   const info = q.run("INSERT INTO plan_purchases(user_id,package,amount,status,created_at) VALUES(?,?,?,'pending_payment',?)", req.user.id, pkg.id, pkg.price, Date.now());

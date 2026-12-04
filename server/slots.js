@@ -10,7 +10,7 @@ export const ACTIVE = ['pending_payment', 'pending_acceptance', 'confirmed', 'ch
 const LEAD_MS = 60 * 60e3;
 
 export function targetOf(kind, id) {
-  const t = kind === 'clinic' ? q.get('SELECT * FROM clinics WHERE id=?', id) : kind === 'consult' ? q.get('SELECT * FROM doctors WHERE id=?', id) : kind === 'pmu' ? q.get('SELECT * FROM artists WHERE id=?', id) : null;
+  const t = kind === 'clinic' ? q.get('SELECT * FROM clinics WHERE id=? AND active=1', id) : kind === 'consult' ? q.get('SELECT * FROM doctors WHERE id=? AND active=1', id) : kind === 'pmu' ? q.get('SELECT * FROM artists WHERE id=? AND active=1', id) : null;
   return t;
 }
 

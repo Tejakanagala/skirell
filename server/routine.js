@@ -1,11 +1,10 @@
 import { q } from './db.js';
 import { jparse } from './util.js';
 
-export const PACKAGES = {
-  starter: { id: 'starter', name: 'Starter', price: 19900, weeks: 4, tagline: 'Core AM/PM routine', features: ['4-week routine', 'Cleanse · Moisturise · Protect', '2 matched products', 'Daily check-ins & streaks'], maxProducts: 2, steps: ['am-cleanse', 'am-moist', 'am-spf', 'pm-cleanse', 'pm-moist'] },
-  glow: { id: 'glow', name: 'Glow', price: 49900, weeks: 8, tagline: 'Targets your top concerns', features: ['8-week routine', 'Adds a targeted serum + night treatment', '4 matched products', 'Daily check-ins & streaks'], maxProducts: 4, steps: ['am-cleanse', 'am-serum', 'am-moist', 'am-spf', 'pm-cleanse', 'pm-treat', 'pm-moist'], popular: true },
-  complete: { id: 'complete', name: 'Complete', price: 99900, weeks: 12, tagline: 'Full routine + weekly treatment', features: ['12-week routine', 'Weekly mask/exfoliation step', '6 matched products', 'Re-analysis comparison report'], maxProducts: 6, steps: ['am-cleanse', 'am-serum', 'am-moist', 'am-spf', 'pm-cleanse', 'pm-treat', 'pm-moist', 'wk-mask'] },
-};
+const pkgRow = (r) => r && ({ id: r.id, name: r.name, price: r.price, weeks: r.weeks, tagline: r.tagline, features: jparse(r.features, []), maxProducts: r.max_products, steps: jparse(r.steps, []), popular: !!r.popular });
+export const listPackages = () => q.all('SELECT * FROM packages WHERE active=1 ORDER BY sort, price').map(pkgRow);
+export const getPackage = (id) => pkgRow(q.get('SELECT * FROM packages WHERE id=? AND active=1', String(id)));
+export const packageName = (id) => q.get('SELECT name FROM packages WHERE id=?', String(id))?.name || id;
 
 const CONCERN_TAG = {
   'Acne': 'acne', 'Dark spots': 'pigmentation', 'Pigmentation': 'pigmentation', 'Dullness': 'tone', 'Dryness': 'hydration',
@@ -23,6 +22,9 @@ const STEP_DEF = {
   'wk-mask': { when: 'WEEKLY', title: 'Weekly mask / exfoliate', cat: 'mask', how: 'Once a week (Sunday): leave on 10 minutes, rinse. Do not combine with other strong actives that night.' },
 };
 
+export const STEP_IDS = Object.keys(STEP_DEF);
+export const PRODUCT_CATEGORIES = ['cleanser', 'serum', 'moisturizer', 'sunscreen', 'treatment', 'mask', 'hair'];
+
 function scoreProduct(p, tags) {
   const pt = new Set((jparse(p.tags, []) || []).map((t) => t.toLowerCase()));
   let s = 0;
@@ -34,7 +36,7 @@ function scoreProduct(p, tags) {
 }
 
 export function buildRoutine({ skinType, sensitive, concerns, packageId }) {
-  const pkg = PACKAGES[packageId];
+  const pkg = getPackage(packageId);
   const tags = { skin: [skinType], sensitive, concerns: [...new Set(concerns.map((c) => CONCERN_TAG[c.name]).filter(Boolean))] };
   const all = q.all('SELECT * FROM products WHERE stock>0');
   const used = new Set();

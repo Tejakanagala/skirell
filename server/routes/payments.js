@@ -9,7 +9,7 @@ r.get('/config', (_req, res) => res.json({ gateway: gatewayMode(), testMode: gat
 
 r.post('/order', wrap(async (req, res) => {
   const { kind, refId } = req.body || {};
-  if (!['package', 'order', 'booking'].includes(kind) || !Number.isInteger(refId)) throw bad('Invalid request');
+  if (!['package', 'analysis', 'order', 'booking'].includes(kind) || !Number.isInteger(refId)) throw bad('Invalid request');
   res.json(await createPaymentOrder(req.user, kind, refId));
 }));
 

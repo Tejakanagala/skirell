@@ -1,12 +1,17 @@
 import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { cancelOrder } from '../sweeper.js';
+import { getSetting } from '../settings.js';
 import { bad, notFound, conflict, jparse, isPin, str, ref } from '../util.js';
 
 const r = Router();
-const FREE_DELIVERY_ABOVE = 49900, DELIVERY_FEE = 4900;
 const prod = (p) => ({ id: p.id, brand: p.brand, name: p.name, category: p.category, price: p.price, mrp: p.mrp, stock: p.stock, size: p.size, hue: p.hue, description: p.description, tags: jparse(p.tags, []), ingredients: p.ingredients });
 const offerFor = (p, offers) => offers.filter((o) => (!o.category || o.category === p.category) && (!o.brand || o.brand === p.brand)).sort((a, b) => b.percent - a.percent)[0] || null;
+
+export function activeAds(placement) {
+  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  return q.all('SELECT id,title,subtitle,link,hue FROM ads WHERE active=1 AND placement=? AND (starts_at IS NULL OR starts_at=\'\' OR starts_at<=?) AND (ends_at IS NULL OR ends_at=\'\' OR ends_at>=?)', placement, today, today);
+}
 
 export function isServiceable(pin) {
   return isPin(pin) && !!q.get('SELECT 1 x FROM serviceable WHERE prefix=?', String(pin).slice(0, 3));
@@ -22,7 +27,7 @@ export function quote(items, pin) {
     const id = Number(it.id), qty = Math.floor(Number(it.qty));
     if (!(qty >= 1 && qty <= 10) || seen.has(id)) throw bad('Invalid cart');
     seen.add(id);
-    const p = q.get('SELECT * FROM products WHERE id=?', id);
+    const p = q.get('SELECT * FROM products WHERE id=? AND active=1', id);
     if (!p) throw bad('A product in your cart no longer exists');
     if (p.stock < qty) issues.push({ id, name: p.name, stock: p.stock });
     const o = offerFor(p, offers);
@@ -31,21 +36,23 @@ export function quote(items, pin) {
     lines.push({ id, name: p.name, brand: p.brand, qty, price: p.price, lineTotal, discount: d, offer: o ? o.title : null });
   }
   const after = subtotal - discount;
-  const deliveryFee = after >= FREE_DELIVERY_ABOVE ? 0 : DELIVERY_FEE;
+  const FREE_DELIVERY_ABOVE = getSetting('free_delivery_above');
+  const deliveryFee = after >= FREE_DELIVERY_ABOVE ? 0 : getSetting('delivery_fee');
   return { lines, subtotal, discount, deliveryFee, total: after + deliveryFee, deliverable: pin ? isServiceable(pin) : null, issues, freeDeliveryAbove: FREE_DELIVERY_ABOVE };
 }
 
 r.get('/home', (_req, res) => {
   res.json({
     offers: q.all('SELECT * FROM offers WHERE active=1'),
-    sponsored: q.all('SELECT * FROM brands WHERE sponsored=1'),
-    brands: q.all('SELECT name FROM brands').map((b) => b.name),
-    categories: q.all('SELECT DISTINCT category c FROM products').map((x) => x.c),
+    sponsored: q.all('SELECT * FROM brands WHERE sponsored=1 AND active=1'),
+    ads: activeAds('shop'),
+    brands: q.all('SELECT name FROM brands WHERE active=1').map((b) => b.name),
+    categories: q.all('SELECT DISTINCT category c FROM products WHERE active=1').map((x) => x.c),
   });
 });
 
 r.get('/products', (req, res) => {
-  const where = [], args = [];
+  const where = ['active=1'], args = [];
   if (req.query.q) { where.push('(name LIKE ? OR brand LIKE ? OR category LIKE ? OR tags LIKE ?)'); const s = `%${str(req.query.q, 40)}%`; args.push(s, s, s, s); }
   if (req.query.category) { where.push('category=?'); args.push(str(req.query.category, 30)); }
   if (req.query.brand) { where.push('brand=?'); args.push(str(req.query.brand, 40)); }
@@ -60,7 +67,7 @@ r.get('/products', (req, res) => {
   res.json({ items });
 });
 r.get('/products/:id', (req, res) => {
-  const p = q.get('SELECT * FROM products WHERE id=?', Number(req.params.id));
+  const p = q.get('SELECT * FROM products WHERE id=? AND active=1', Number(req.params.id));
   if (!p) throw notFound();
   res.json({ product: { ...prod(p), offer: offerFor(p, q.all('SELECT * FROM offers WHERE active=1')) } });
 });

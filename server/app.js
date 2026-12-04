@@ -15,7 +15,9 @@ import shop, { orderRouter } from './routes/shop.js';
 import bookings from './routes/bookings.js';
 import payments from './routes/payments.js';
 import misc from './routes/misc.js';
-import { portal, admin } from './routes/portal.js';
+import { portal } from './routes/portal.js';
+import staff from './routes/staff.js';
+import publicRoutes from './routes/public.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -65,7 +67,8 @@ export function createApp() {
   app.use('/api/bookings', auth, bookings);
   app.use('/api/orders', auth, orderRouter);
   app.use('/api/portal', auth, portal);
-  app.use('/api/admin', auth, admin);
+  app.use('/api/staff', staff);
+  app.use('/api/public', publicRoutes);
   app.use('/api/shop', shop);        // catalogue is public; orders are not
   app.use('/api/directory', directory);
   app.use('/api', auth, misc);

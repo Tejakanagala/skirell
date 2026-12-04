@@ -7,7 +7,7 @@ import { signUser, signTicket, readTicket, publicUser } from '../auth.js';
 import { wrap, bad, normMobile, str } from '../util.js';
 
 const r = Router();
-const limiter = (max) => rateLimit({ windowMs: 15 * 60e3, max, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts. Try again later.' } });
+const limiter = (max) => rateLimit({ windowMs: 15 * 60e3, max: process.env.NODE_ENV === 'test' ? 100000 : max, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts. Try again later.' } });
 const PURPOSES = ['register', 'reset'];
 const checkPassword = (p) => {
   if (typeof p !== 'string' || p.length < 8 || p.length > 72) throw bad('Password must be 8–72 characters');

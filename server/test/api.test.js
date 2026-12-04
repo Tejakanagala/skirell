@@ -1,3 +1,4 @@
+process.env.NODE_ENV = 'test';
 process.env.DB_PATH = ':memory:';
 process.env.UPLOAD_DIR = `${process.env.TMPDIR || '/tmp'}/skirell-test-uploads-${process.pid}`;
 process.env.OTP_PROVIDER = 'dev';
@@ -5,6 +6,8 @@ process.env.JWT_SECRET = 'test-secret-test-secret-test-secret-123';
 process.env.RAZORPAY_KEY_ID = '';
 process.env.RAZORPAY_KEY_SECRET = '';
 process.env.PMU_REQUEST_TTL_MIN = '60';
+process.env.AI_PROVIDER = 'anthropic';
+process.env.ANTHROPIC_API_KEY = 'test-key';
 
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,11 +15,11 @@ import assert from 'node:assert/strict';
 let base, server, q, sweep;
 before(async () => {
   const { initDb, q: Q } = await import('../db.js');
-  const { seedSampleData } = await import('../seed.js');
+  const { seedSampleData, seedCore } = await import('../seed.js');
   const { createApp } = await import('../app.js');
   ({ sweep } = await import('../sweeper.js'));
   initDb(':memory:'); q = Q;
-  seedSampleData();
+  seedCore(); seedSampleData();
   server = createApp().listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -35,6 +38,15 @@ async function newUser(mobile = `9${String(100000000 + ++n * 7919).slice(0, 9)}`
   const reg = await call('POST', '/api/auth/register', { body: { ticket: v.ticket, password: 'Passw0rd!x', name: 'Harika' } });
   assert.equal(reg.status, 200);
   return { mobile, token: reg.token, id: reg.user.id };
+}
+import bcrypt from 'bcryptjs';
+let sn = 0;
+async function newStaff(role) {
+  const email = `${role}${++sn}@skirell.test`;
+  q.run('INSERT INTO staff(email,name,password_hash,role,created_at) VALUES(?,?,?,?,?)', email, role + sn, bcrypt.hashSync('StaffPass123', 4), role, Date.now());
+  const l = await call('POST', '/api/staff/auth/login', { body: { email, password: 'StaffPass123', portal: role === 'superadmin' ? 'superadmin' : 'staff' } });
+  assert.equal(l.status, 200, JSON.stringify(l));
+  return { token: l.token, email, id: l.staff.id };
 }
 const jpeg = () => new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6])], { type: 'image/jpeg' });
 async function pay(token, kind, refId) {
@@ -95,6 +107,10 @@ test('curate your skin: quiz → analysis → extreme flag → package payment �
   assert.equal(a.status, 200);
   assert.equal(a.analysis.extreme, true);
   assert.ok(a.analysis.score >= 35 && a.analysis.score <= 96);
+  const blocked = await call('POST', '/api/skin/analysis', { token, form: mk([{ name: 'Dryness', severity: 'Mild' }]) });
+  assert.equal(blocked.status, 402, 'second analysis requires payment');
+  const ck = await call('POST', '/api/skin/analysis/checkout', { token });
+  assert.equal((await pay(token, 'analysis', ck.refId)).status, 'captured');
   const a2 = await call('POST', '/api/skin/analysis', { token, form: mk([{ name: 'Dryness', severity: 'Mild' }]) });
   assert.equal(typeof a2.analysis.delta, 'number');
   const photo = await fetch(`${base}/api/skin/photo/${a2.analysis.id}`, { headers: { authorization: `Bearer ${token}` } });
@@ -171,12 +187,11 @@ test('shop: quote, offers, delivery check, stock, order, payment, admin tracking
   q.run('UPDATE orders SET created_at=? WHERE id=?', Date.now() - 3600e3, o2.refId);
   sweep();
   assert.equal((await call('GET', `/api/shop/products/${moist.id}`)).product.stock, stock0 - 2);
-  // admin
-  assert.equal((await call('POST', `/api/admin/orders/${ord.refId}/status`, { token, body: { status: 'packed' } })).status, 403);
-  const admin = await newUser();
-  q.run("UPDATE users SET role='admin' WHERE id=?", admin.id);
-  assert.equal((await call('POST', `/api/admin/orders/${ord.refId}/status`, { token: admin.token, body: { status: 'shipped' } })).status, 400);
-  assert.equal((await call('POST', `/api/admin/orders/${ord.refId}/status`, { token: admin.token, body: { status: 'packed' } })).status, 200);
+  // staff updates order status (immediate, logged)
+  const emp = await newStaff('employee');
+  assert.equal((await call('POST', `/api/staff/orders/${ord.refId}/status`, { token, body: { status: 'packed' } })).status, 401, 'customer token is not a staff token');
+  assert.equal((await call('POST', `/api/staff/orders/${ord.refId}/status`, { token: emp.token, body: { status: 'shipped' } })).status, 400);
+  assert.equal((await call('POST', `/api/staff/orders/${ord.refId}/status`, { token: emp.token, body: { status: 'packed' } })).status, 200);
 });
 
 test('clinic: pin search, slot, payment, double-booking blocked, cancel', async () => {
@@ -275,4 +290,182 @@ test('account deletion removes data', async () => {
   const u = await newUser();
   assert.equal((await call('DELETE', '/api/me', { token: u.token })).status, 200);
   assert.equal((await call('GET', '/api/home', { token: u.token })).status, 401);
+});
+
+test('analysis: first free, re-check paid per use, regions + report stored, compare + progress', async () => {
+  const { token } = await newUser();
+  const regions = [{ x: 0.4, y: 0.5, r: 0.08, type: 'Redness', s: 2.1 }, { x: 2, y: -1, r: 9, type: 'bogus', label: '<b>x</b>' }];
+  const mk = (extra = {}) => { const f = new FormData(); f.set('photo', jpeg(), 'a.jpg'); f.set('metrics', JSON.stringify({ shine: 0.2, texture: 0.6, redness: 0.5, rgb: [200, 160, 140], regions })); for (const [k, v] of Object.entries(extra)) f.set(k, v); return f; };
+  const st0 = await call('GET', '/api/skin/analysis/status', { token });
+  assert.equal(st0.free, true);
+  assert.equal((await call('POST', '/api/skin/analysis/checkout', { token })).status, 400, 'no checkout for the free first check');
+  const a1 = await call('POST', '/api/skin/analysis', { token, form: mk() });
+  assert.equal(a1.status, 200);
+  assert.equal(a1.analysis.regions.length, 2);
+  assert.ok(a1.analysis.regions.every((r) => r.x >= 0 && r.x <= 1 && r.r <= 0.2), 'regions clamped');
+  assert.equal(a1.analysis.regions[1].type, 'Area of attention');
+  assert.equal(a1.analysis.report.provider, 'estimate');
+  assert.ok(a1.analysis.report.recommendations.some((x) => x.type === 'curate'));
+  const st1 = await call('GET', '/api/skin/analysis/status', { token });
+  assert.equal(st1.free, false); assert.equal(st1.price, 9900); assert.equal(st1.creditAvailable, false);
+  assert.equal((await call('POST', '/api/skin/analysis', { token, form: mk() })).status, 402);
+  const ck = await call('POST', '/api/skin/analysis/checkout', { token });
+  assert.equal(ck.amount, 9900);
+  assert.equal((await call('POST', '/api/skin/analysis', { token, form: mk() })).status, 402, 'unpaid credit does not unlock');
+  await pay(token, 'analysis', ck.refId);
+  assert.equal((await call('GET', '/api/skin/analysis/status', { token })).creditAvailable, true);
+  const a2 = await call('POST', '/api/skin/analysis', { token, form: mk() });
+  assert.equal(a2.status, 200);
+  assert.equal((await call('POST', '/api/skin/analysis', { token, form: mk() })).status, 402, 'credit is single-use');
+  const h = await call('GET', '/api/skin/analysis/history', { token });
+  assert.equal(h.items.length, 2);
+  assert.ok(h.items[0].createdAt <= h.items[1].createdAt, 'history oldest→newest for the progress chart');
+  const cmp = await call('GET', `/api/skin/compare?a=${a2.analysis.id}&b=${a1.analysis.id}`, { token });
+  assert.equal(cmp.before.id, a1.analysis.id, 'compare orders before/after by time');
+  assert.ok(cmp.changes.length >= 5 && cmp.summary.includes('score'));
+  const other = await newUser();
+  assert.equal((await call('GET', `/api/skin/compare?a=${a1.analysis.id}&b=${a2.analysis.id}`, { token: other.token })).status, 404);
+  assert.equal((await call('GET', `/api/skin/analysis/${a1.analysis.id}`, { token: other.token })).status, 404);
+});
+
+test('AI path: used only with explicit consent, falls back safely', async () => {
+  const real = globalThis.fetch;
+  let aiCalls = 0, mode = 'ok';
+  globalThis.fetch = async (url, opts) => {
+    if (!String(url).includes('api.anthropic.com')) return real(url, opts);
+    aiCalls++;
+    if (mode === 'fail') return new Response('boom', { status: 500 });
+    const body = String(opts.body);
+    const payload = body.includes('BEFORE')
+      ? { summary: 'Redness is calmer and skin looks smoother.', changes: [{ area: 'Cheeks', direction: 'better', note: 'Less red' }] }
+      : { headline: 'Combination skin with mild redness', summary: 'Your cheeks look slightly red.', problems: [{ name: 'Redness', severity: 'Mild', note: 'Cheeks' }], strengths: ['Even tone'], areas: [{ x: 0.3, y: 0.55, r: 0.09, label: 'Left cheek', note: 'Redness' }, { x: 9, y: 9, r: 1, label: 'x' }], see_doctor: false };
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: 'Here you go: ' + JSON.stringify(payload) }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const { token } = await newUser();
+    const mk = (consent) => { const f = new FormData(); f.set('photo', jpeg(), 'a.jpg'); f.set('metrics', JSON.stringify({ shine: 0.2, texture: 0.4, redness: 0.3 })); if (consent) f.set('aiConsent', '1'); return f; };
+    const noConsent = await call('POST', '/api/skin/analysis', { token, form: mk(false) });
+    assert.equal(noConsent.analysis.report.provider, 'estimate');
+    assert.equal(aiCalls, 0, 'no photo leaves the server without consent');
+    const ck = await call('POST', '/api/skin/analysis/checkout', { token }); await pay(token, 'analysis', ck.refId);
+    const ai = await call('POST', '/api/skin/analysis', { token, form: mk(true) });
+    assert.equal(ai.analysis.report.provider, 'ai');
+    assert.equal(aiCalls, 1);
+    assert.equal(ai.analysis.regions[0].label, 'Left cheek');
+    assert.ok(ai.analysis.regions.every((r) => r.x <= 1 && r.r <= 0.2));
+    const cmp = await call('GET', `/api/skin/compare?a=${noConsent.analysis.id}&b=${ai.analysis.id}`, { token });
+    assert.equal(cmp.provider, 'ai'); assert.match(cmp.summary, /calmer/);
+    // provider failure → estimate fallback, request still succeeds
+    mode = 'fail';
+    const ck2 = await call('POST', '/api/skin/analysis/checkout', { token }); await pay(token, 'analysis', ck2.refId);
+    const fb = await call('POST', '/api/skin/analysis', { token, form: mk(true) });
+    assert.equal(fb.status, 200); assert.equal(fb.analysis.report.provider, 'estimate');
+  } finally { globalThis.fetch = real; }
+});
+
+test('staff: employee changes need super-admin approval; everything is audited', async () => {
+  const emp = await newStaff('employee'), sup = await newStaff('superadmin');
+  // portals are separate logins
+  assert.equal((await call('POST', '/api/staff/auth/login', { body: { email: emp.email, password: 'StaffPass123', portal: 'superadmin' } })).status, 403);
+  assert.equal((await call('POST', '/api/staff/auth/login', { body: { email: sup.email, password: 'StaffPass123', portal: 'staff' } })).status, 403);
+  assert.equal((await call('POST', '/api/staff/auth/login', { body: { email: emp.email, password: 'wrong' } })).status, 400);
+  const customer = await newUser();
+  assert.equal((await call('GET', '/api/staff/me', { token: customer.token })).status, 401);
+  assert.equal((await call('GET', '/api/home', { token: emp.token })).status, 401, 'staff token is not a customer token');
+
+  const meta = await call('GET', '/api/staff/meta', { token: emp.token });
+  assert.ok(meta.resources.find((r) => r.key === 'products').fields.some((f) => f.key === 'price' && f.type === 'money'));
+
+  // new product proposal → pending, not live
+  const newProd = { sku: 'TST-1', brand: 'Luma Labs', name: 'Test Serum', category: 'serum', price: 49900, mrp: 59900, stock: 12, size: '30 ml', tags: 'dry, hydration' };
+  assert.equal((await call('POST', '/api/staff/data/products', { token: emp.token, body: { action: 'create', values: { ...newProd, price: 70000 } } })).status, 400, 'MRP < price rejected');
+  assert.equal((await call('POST', '/api/staff/data/products', { token: emp.token, body: { action: 'create', values: { ...newProd, category: 'weird' } } })).status, 400);
+  const sub = await call('POST', '/api/staff/data/products', { token: emp.token, body: { action: 'create', values: newProd } });
+  assert.equal(sub.applied, false); assert.equal(sub.status, 'pending');
+  assert.equal((await call('GET', '/api/shop/products?q=Test%20Serum')).items.length, 0, 'not live before approval');
+  assert.equal((await call('POST', `/api/staff/requests/${sub.requestId}/approve`, { token: emp.token })).status, 403, 'employee cannot approve');
+  const pend = await call('GET', '/api/staff/requests?status=pending', { token: sup.token });
+  const item = pend.items.find((x) => x.id === sub.requestId);
+  assert.equal(item.action, 'create'); assert.ok(item.diff.some((d) => d.key === 'price' && d.to === 49900));
+  assert.equal((await call('POST', `/api/staff/requests/${sub.requestId}/approve`, { token: sup.token, body: {} })).status, 200);
+  const live = (await call('GET', '/api/shop/products?q=Test%20Serum')).items;
+  assert.equal(live.length, 1); assert.deepEqual(live[0].tags, ['dry', 'hydration']);
+  assert.equal((await call('POST', `/api/staff/requests/${sub.requestId}/approve`, { token: sup.token, body: {} })).status, 409, 'cannot decide twice');
+
+  // price change: pending → rejected needs a reason → nothing changes
+  const pid = live[0].id;
+  const upd = await call('POST', '/api/staff/data/products', { token: emp.token, body: { action: 'update', id: pid, values: { price: 39900 } } });
+  assert.equal((await call('GET', `/api/shop/products/${pid}`)).product.price, 49900);
+  assert.equal((await call('POST', `/api/staff/requests/${upd.requestId}/reject`, { token: sup.token, body: {} })).status, 400);
+  assert.equal((await call('POST', `/api/staff/requests/${upd.requestId}/reject`, { token: sup.token, body: { note: 'Too low' } })).status, 200);
+  assert.equal((await call('GET', `/api/shop/products/${pid}`)).product.price, 49900);
+  const mine = await call('GET', '/api/staff/requests', { token: emp.token });
+  assert.equal(mine.items.find((x) => x.id === upd.requestId).note, 'Too low');
+  // approved price change goes live; deactivate hides the product
+  const upd2 = await call('POST', '/api/staff/data/products', { token: emp.token, body: { action: 'update', id: pid, values: { price: 45900 } } });
+  await call('POST', `/api/staff/requests/${upd2.requestId}/approve`, { token: sup.token, body: {} });
+  assert.equal((await call('GET', `/api/shop/products/${pid}`)).product.price, 45900);
+  const del = await call('POST', '/api/staff/data/products', { token: emp.token, body: { action: 'delete', id: pid } });
+  await call('POST', `/api/staff/requests/${del.requestId}/approve`, { token: sup.token, body: {} });
+  assert.equal((await call('GET', `/api/shop/products/${pid}`)).status, 404);
+  assert.equal((await call('POST', '/api/shop/quote', { body: { items: [{ id: pid, qty: 1 }], pin: '500081' } })).status, 400, 'inactive product cannot be bought');
+
+  // super admin edits apply directly; employee sees no audit log
+  const direct = await call('POST', '/api/staff/data/offers', { token: sup.token, body: { action: 'create', values: { title: 'Direct Offer', percent: 5 } } });
+  assert.equal(direct.applied, true);
+  assert.equal((await call('GET', '/api/staff/audit', { token: emp.token })).status, 403);
+  const log = await call('GET', '/api/staff/audit', { token: sup.token });
+  const acts = log.items.map((x) => x.action);
+  for (const a of ['login', 'submit', 'approve', 'reject', 'direct_create']) assert.ok(acts.includes(a), 'audit has ' + a);
+  assert.ok(log.items.some((x) => x.action === 'submit' && x.actor_name === `employee${emp.email.match(/\d+/)[0]}`));
+});
+
+test('staff: onboarding a clinic creates a partner login; settings drive pricing; package edit', async () => {
+  const emp = await newStaff('employee'), sup = await newStaff('superadmin');
+  const clinic = { name: 'Onboard Clinic', pin: '500081', city: 'Hyderabad', address: '1 Main Rd', fee: 55000, hours: 'Mon–Sat', _partner: { mobile: '9000011111', password: 'Partner#2024' } };
+  const s1 = await call('POST', '/api/staff/data/clinics', { token: emp.token, body: { action: 'create', values: clinic } });
+  const view = (await call('GET', '/api/staff/requests?status=pending', { token: sup.token })).items.find((x) => x.id === s1.requestId);
+  assert.equal(view.partnerLogin, '9000011111');
+  assert.ok(!JSON.stringify(view).includes('Partner#2024') && !JSON.stringify(view).includes('$2'), 'no password/hash leaks to reviewers');
+  assert.equal((await call('GET', '/api/directory/clinics?pin=500081')).items.some((c) => c.name === 'Onboard Clinic'), false);
+  await call('POST', `/api/staff/requests/${s1.requestId}/approve`, { token: sup.token, body: {} });
+  const cl = (await call('GET', '/api/directory/clinics?pin=500081')).items.find((c) => c.name === 'Onboard Clinic');
+  assert.ok(cl);
+  const pl = await call('POST', '/api/auth/login', { body: { mobile: '9000011111', password: 'Partner#2024' } });
+  assert.equal(pl.user.role, 'partner');
+  assert.equal(q.get('SELECT partner_id p FROM users WHERE mobile=?', '9000011111').p, cl.id);
+
+  // settings → analysis price
+  const rows = (await call('GET', '/api/staff/data/settings', { token: emp.token })).rows;
+  assert.ok(rows.find((r) => r.key === 'analysis_price'));
+  const s2 = await call('POST', '/api/staff/data/settings', { token: emp.token, body: { action: 'update', id: 'analysis_price', values: { value: 14900 } } });
+  await call('POST', `/api/staff/requests/${s2.requestId}/approve`, { token: sup.token, body: {} });
+  const u = await newUser();
+  const f = new FormData(); f.set('photo', jpeg(), 'a.jpg'); f.set('metrics', JSON.stringify({ shine: 0.2, texture: 0.4, redness: 0.3 }));
+  await call('POST', '/api/skin/analysis', { token: u.token, form: f });
+  assert.equal((await call('GET', '/api/skin/analysis/status', { token: u.token })).price, 14900);
+  assert.equal((await call('GET', '/api/public/pricing')).analysisPrice, 14900);
+  assert.equal((await call('POST', '/api/staff/data/settings', { token: emp.token, body: { action: 'update', id: 'nope', values: { value: 1 } } })).status, 404);
+
+  // package price edit
+  const s3 = await call('POST', '/api/staff/data/packages', { token: emp.token, body: { action: 'update', id: 'glow', values: { price: 59900 } } });
+  await call('POST', `/api/staff/requests/${s3.requestId}/approve`, { token: sup.token, body: {} });
+  assert.equal((await call('GET', '/api/plan/packages', { token: u.token })).packages.find((p) => p.id === 'glow').price, 59900);
+  // staff management
+  assert.equal((await call('POST', '/api/staff/staff-users', { token: emp.token, body: { email: 'x@y.co', password: 'longenough1' } })).status, 403);
+  assert.equal((await call('POST', '/api/staff/staff-users', { token: sup.token, body: { email: 'new.emp@skirell.test', password: 'longenough1', name: 'New' } })).status, 200);
+  const staffRows = (await call('GET', '/api/staff/staff-users', { token: sup.token })).items;
+  const ne = staffRows.find((x) => x.email === 'new.emp@skirell.test');
+  await call('PUT', `/api/staff/staff-users/${ne.id}`, { token: sup.token, body: { active: false } });
+  assert.equal((await call('POST', '/api/staff/auth/login', { body: { email: 'new.emp@skirell.test', password: 'longenough1', portal: 'staff' } })).status, 400, 'disabled employee cannot log in');
+});
+
+test('public: partner enquiry creates a lead for staff; honeypot ignored', async () => {
+  assert.equal((await call('POST', '/api/public/partner-enquiry', { body: { name: 'Dr X', mobile: '123' } })).status, 400);
+  assert.equal((await call('POST', '/api/public/partner-enquiry', { body: { name: 'Dr X', business: 'X Clinic', kind: 'clinic', mobile: '9876543211', city: 'Pune', message: 'Hi' } })).status, 200);
+  await call('POST', '/api/public/partner-enquiry', { body: { name: 'Bot', mobile: '9876543212', website: 'spam.com' } });
+  const emp = await newStaff('employee');
+  const leads = (await call('GET', '/api/staff/leads', { token: emp.token })).items;
+  assert.ok(leads.some((l) => l.name === 'Dr X' && l.status === 'new'));
+  assert.ok(!leads.some((l) => l.name === 'Bot'));
 });

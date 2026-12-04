@@ -19,6 +19,11 @@ export const config = {
     msg91AuthKey: e.MSG91_AUTH_KEY || '',
     msg91TemplateId: e.MSG91_TEMPLATE_ID || '',
   },
+  ai: {
+    provider: e.AI_PROVIDER || 'none', // 'anthropic' = Claude vision for face reports (needs user consent per upload)
+    apiKey: e.ANTHROPIC_API_KEY || '',
+    model: e.AI_MODEL || 'claude-sonnet-5-5',
+  },
   pmuTtlMin: num(e.PMU_REQUEST_TTL_MIN, 1440),
   holdMin: 15, // unpaid slot hold
   orderHoldMin: 30, // unpaid shop order stock reservation

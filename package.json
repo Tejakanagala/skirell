@@ -9,6 +9,7 @@
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch --env-file-if-exists=.env server/index.js",
     "test": "node --disable-warning=ExperimentalWarning --test server/test/api.test.js",
+    "staff:create": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/create-staff.js",
     "user:create": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/create-user.js"
   },
   "dependencies": {

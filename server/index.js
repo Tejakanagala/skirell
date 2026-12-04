@@ -1,12 +1,13 @@
 import { config, assertProductionConfig } from './config.js';
 import { initDb } from './db.js';
-import { seedSampleData } from './seed.js';
+import { seedSampleData, seedCore } from './seed.js';
 import { createApp } from './app.js';
 import { startSweeper } from './sweeper.js';
 import { gatewayMode } from './razorpay.js';
 
 assertProductionConfig();
 initDb(config.dbPath);
+seedCore();
 if (config.seedSample) seedSampleData();
 startSweeper();
 

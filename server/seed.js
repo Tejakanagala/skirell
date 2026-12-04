@@ -80,3 +80,15 @@ export function seedSampleData() {
     serviceable.forEach((s) => q.run('INSERT INTO serviceable(prefix,city) VALUES(?,?)', ...s));
   });
 }
+
+
+// Always-needed defaults (packages). Prices/features are editable by staff afterwards.
+export function seedCore() {
+  if (q.get('SELECT COUNT(*) c FROM packages').c) return;
+  const pk = [
+    ['starter', 'Starter', 19900, 4, 'Core AM/PM routine', ['4-week routine', 'Cleanse · Moisturise · Protect', '2 matched products', 'Daily check-ins & streaks'], 2, ['am-cleanse', 'am-moist', 'am-spf', 'pm-cleanse', 'pm-moist'], 0, 1],
+    ['glow', 'Glow', 49900, 8, 'Targets your top concerns', ['8-week routine', 'Adds a targeted serum + night treatment', '4 matched products', 'Daily check-ins & streaks'], 4, ['am-cleanse', 'am-serum', 'am-moist', 'am-spf', 'pm-cleanse', 'pm-treat', 'pm-moist'], 1, 2],
+    ['complete', 'Complete', 99900, 12, 'Full routine + weekly treatment', ['12-week routine', 'Weekly mask/exfoliation step', '6 matched products', 'Re-analysis comparison report'], 6, ['am-cleanse', 'am-serum', 'am-moist', 'am-spf', 'pm-cleanse', 'pm-treat', 'pm-moist', 'wk-mask'], 0, 3],
+  ];
+  for (const p of pk) q.run('INSERT INTO packages(id,name,price,weeks,tagline,features,max_products,steps,popular,sort) VALUES(?,?,?,?,?,?,?,?,?,?)', p[0], p[1], p[2], p[3], p[4], JSON.stringify(p[5]), p[6], JSON.stringify(p[7]), p[8], p[9]);
+}
