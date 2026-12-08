@@ -2,20 +2,58 @@
 // (see docs/OPERATIONS.md). All names below are fictional.
 import { q, tx } from './db.js';
 
-const clinics = [
-  ['Aura Skin & Hair Clinic', '500081', 'Hyderabad', 'Plot 12, Madhapur Main Rd, Madhapur', 'Dermatologist-led clinic for acne, pigmentation, hair fall and laser treatments.', 60000, 17.4484, 78.3908, 270],
-  ['Glow Dermatology Studio', '500034', 'Hyderabad', 'Road No. 12, Banjara Hills', 'Medical and cosmetic dermatology with a focus on sensitive skin.', 80000, 17.4126, 78.4482, 300],
-  ['Clear Skin Centre', '500032', 'Hyderabad', 'Gachibowli Circle, Gachibowli', 'Acne scar, peels and hair restoration consultations.', 50000, 17.4401, 78.3489, 20],
-  ['DermaCare Indiranagar', '560038', 'Bengaluru', '100 Feet Rd, Indiranagar', 'Skin, hair and aesthetic dermatology under one roof.', 70000, 12.9719, 77.6412, 150],
-  ['Radiance Skin Clinic', '560034', 'Bengaluru', '5th Block, Koramangala', 'Pigmentation, melasma and anti-ageing programmes.', 65000, 12.9352, 77.6245, 190],
-  ['Lumière Aesthetic Clinic', '400050', 'Mumbai', 'Hill Road, Bandra West', 'Advanced aesthetic and dermatology treatments.', 90000, 19.0596, 72.8295, 330],
-  ['SkinFirst Dermatology', '400001', 'Mumbai', 'Fort, near CST', 'General dermatology and paediatric skin care.', 55000, 18.9402, 72.8347, 80],
-  ['Nova Skin Institute', '110017', 'New Delhi', 'Malviya Nagar Market', 'Acne, hair and laser hair removal.', 75000, 28.5355, 77.2100, 200],
-  ['Pure Derm Clinic', '110001', 'New Delhi', 'Connaught Place, Block A', 'Evidence-based dermatology for all ages.', 80000, 28.6315, 77.2167, 40],
-  ['Chennai Skin & Cosmetology', '600034', 'Chennai', 'Nungambakkam High Rd', 'Skin, hair and cosmetology consultations.', 60000, 13.0604, 80.2496, 110],
-  ['Pune Derma Wellness', '411001', 'Pune', 'Camp, MG Road', 'Dermatology and trichology services.', 55000, 18.5167, 73.8808, 20],
-  ['Kolkata Skin Care Hub', '700019', 'Kolkata', 'Ballygunge Circular Rd', 'Dermatology and aesthetic procedures.', 50000, 22.5322, 88.3639, 60],
+// name, pin, city, area, address, description, fee(paise), lat, lng, hue, categories, paidUntil, review ratings
+const SAMPLE_CLINICS = [
+  ['Aura Skin & Hair Clinic', '500081', 'Hyderabad', 'Madhapur', 'Plot 12, Madhapur Main Rd, Madhapur', 'Dermatologist-led clinic for acne, pigmentation, hair fall and laser treatments.', 60000, 17.4484, 78.3908, 270, ['Dermatology', 'Acne Care', 'Hair & Scalp', 'Pigmentation'], '2030-12-31', [5, 4, 5, 4]],
+  ['Hitech City Skin Care', '500081', 'Hyderabad', 'Hitech City', 'Cyber Towers Rd, Hitech City', 'Quick-access skin clinic for working professionals: acne, peels and aesthetic top-ups.', 55000, 17.4435, 78.3772, 300, ['Dermatology', 'Acne Care', 'Aesthetic Treatments'], '2030-12-31', [5, 5, 5, 5, 4]],
+  ['Kondapur Derma Studio', '500084', 'Hyderabad', 'Kondapur', 'Botanical Garden Rd, Kondapur', 'Family dermatology with a focus on pigmentation and melasma care.', 45000, 17.4600, 78.3640, 200, ['Dermatology', 'Pigmentation'], '2024-06-30', [5, 4, 4, 4]],
+  ['Jubilee Hills Aesthetic Lounge', '500033', 'Hyderabad', 'Jubilee Hills', 'Road No. 36, Jubilee Hills', 'Boutique aesthetic clinic: skin boosters, laser and anti-ageing programmes.', 90000, 17.4325, 78.4071, 330, ['Aesthetic Treatments', 'Pigmentation'], null, [5, 5, 5, 4, 5]],
+  ['Clear Skin Centre', '500032', 'Hyderabad', 'Gachibowli', 'Gachibowli Circle, Gachibowli', 'Acne scar, peels and hair restoration consultations.', 50000, 17.4401, 78.3489, 20, ['Dermatology', 'Acne Care'], '2030-12-31', []],
+  ['Glow Dermatology Studio', '500034', 'Hyderabad', 'Banjara Hills', 'Road No. 12, Banjara Hills', 'Medical and cosmetic dermatology with a focus on sensitive skin.', 80000, 17.4126, 78.4482, 300, ['Dermatology', 'Pigmentation', 'Aesthetic Treatments'], '2030-12-31', [5, 5, 5, 5, 4, 5]],
+  ['DermaCare Indiranagar', '560038', 'Bengaluru', 'Indiranagar', '100 Feet Rd, Indiranagar', 'Skin, hair and aesthetic dermatology under one roof.', 70000, 12.9719, 77.6412, 150, ['Dermatology', 'Hair & Scalp', 'Aesthetic Treatments'], null, [4, 5, 4]],
+  ['Radiance Skin Clinic', '560034', 'Bengaluru', 'Koramangala', '5th Block, Koramangala', 'Pigmentation, melasma and anti-ageing programmes.', 65000, 12.9352, 77.6245, 190, ['Pigmentation', 'Aesthetic Treatments'], null, [5, 4]],
+  ['Lumière Aesthetic Clinic', '400050', 'Mumbai', 'Bandra West', 'Hill Road, Bandra West', 'Advanced aesthetic and dermatology treatments.', 90000, 19.0596, 72.8295, 330, ['Aesthetic Treatments', 'Dermatology'], null, [5, 5, 4]],
+  ['SkinFirst Dermatology', '400001', 'Mumbai', 'Fort', 'Fort, near CST', 'General dermatology and paediatric skin care.', 55000, 18.9402, 72.8347, 80, ['Dermatology', 'Acne Care'], null, [4, 4, 5]],
+  ['Nova Skin Institute', '110017', 'New Delhi', 'Malviya Nagar', 'Malviya Nagar Market', 'Acne, hair and laser hair removal.', 75000, 28.5355, 77.2100, 200, ['Acne Care', 'Hair & Scalp', 'Aesthetic Treatments'], null, [4, 5]],
+  ['Pure Derm Clinic', '110001', 'New Delhi', 'Connaught Place', 'Connaught Place, Block A', 'Evidence-based dermatology for all ages.', 80000, 28.6315, 77.2167, 40, ['Dermatology'], null, [5, 5, 4, 4]],
+  ['Chennai Skin & Cosmetology', '600034', 'Chennai', 'Nungambakkam', 'Nungambakkam High Rd', 'Skin, hair and cosmetology consultations.', 60000, 13.0604, 80.2496, 110, ['Dermatology', 'Hair & Scalp'], null, [4, 4]],
+  ['Pune Derma Wellness', '411001', 'Pune', 'Camp', 'Camp, MG Road', 'Dermatology and trichology services.', 55000, 18.5167, 73.8808, 20, ['Dermatology', 'Hair & Scalp'], null, [5]],
+  ['Kolkata Skin Care Hub', '700019', 'Kolkata', 'Ballygunge', 'Ballygunge Circular Rd', 'Dermatology and aesthetic procedures.', 50000, 22.5322, 88.3639, 60, ['Dermatology', 'Aesthetic Treatments'], null, [4, 5, 4]],
 ];
+const CAT_SERVICES = {
+  Dermatology: ['Skin consultation', 'Eczema & rash care', 'Mole check'], 'Acne Care': ['Acne treatment', 'Chemical peels', 'Acne scar care'],
+  Pigmentation: ['Melasma care', 'Dark spot treatment'], 'Hair & Scalp': ['Hair fall consultation', 'Scalp treatments'], 'Aesthetic Treatments': ['Laser treatments', 'Skin boosters', 'Anti-ageing'],
+};
+const DOC_POOL = [['Dr. Meena Rao', 'Dermatologist', 12], ['Dr. Karan Shah', 'Dermatologist & Trichologist', 9], ['Dr. Fatima Ali', 'Cosmetic Dermatologist', 14], ['Dr. Vikram Nair', 'Dermatologist', 8], ['Dr. Pooja Menon', 'Dermatologist', 11], ['Dr. Sanjay Gupta', 'Aesthetic Physician', 10]];
+const REVIEW_TEXT = ['Doctor listened carefully and explained the plan clearly.', 'Clean clinic, short waiting time.', 'My skin improved noticeably after the course.', 'Helpful staff and easy booking.', 'Good consultation, fair fee.', 'Explained every step and did not push extra treatments.'];
+const REVIEW_AUTHOR = ['Anita R.', 'Suresh K.', 'Divya M.', 'Imran S.', 'Priya N.', 'Rahul V.', 'Sneha P.'];
+const PIN_EXTRA = [['500072', 'Kukatpally', 'Hyderabad', 17.4948, 78.3996], ['560001', 'MG Road', 'Bengaluru', 12.9756, 77.6068], ['110016', 'Hauz Khas', 'New Delhi', 28.5494, 77.2001]];
+
+// Idempotent: inserts missing sample clinics and fills the finder columns/doctors/reviews of sample clinics created by older versions.
+export function ensureSampleClinics() {
+  tx(() => {
+    SAMPLE_CLINICS.forEach((c, i) => {
+      const [name, pin, city, area, address, description, fee, lat, lng, hue, cats, paidUntil, ratings] = c;
+      const services = [...new Set(cats.flatMap((k) => CAT_SERVICES[k]))];
+      let row = q.get('SELECT id, categories FROM clinics WHERE name=?', name);
+      if (!row) {
+        const info = q.run('INSERT INTO clinics(name,pin,city,address,description,fee,lat,lng,phone,hours,hue,area,categories,services,placement_until,is_sample) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)', name, pin, city, address, description, fee, lat, lng, '+91 90000 0' + String(1000 + i), 'Mon–Sat 10:00–18:00', hue, area, JSON.stringify(cats), JSON.stringify(services), paidUntil);
+        row = { id: Number(info.lastInsertRowid) };
+      } else if (row.categories == null) {
+        q.run('UPDATE clinics SET area=?, categories=?, services=?, placement_until=?, is_sample=1 WHERE id=?', area, JSON.stringify(cats), JSON.stringify(services), paidUntil, row.id);
+      }
+      if (!q.get('SELECT 1 x FROM clinic_doctors WHERE clinic_id=?', row.id)) {
+        for (const k of [i % DOC_POOL.length, (i + 2) % DOC_POOL.length]) { const d = DOC_POOL[k]; q.run('INSERT INTO clinic_doctors(clinic_id,name,speciality,experience,bio) VALUES(?,?,?,?,?)', row.id, d[0] + ' (sample)', d[1], d[2], `${d[1]} at ${name}.`); }
+      }
+      if (ratings.length && !q.get('SELECT 1 x FROM clinic_reviews WHERE clinic_id=?', row.id)) {
+        ratings.forEach((rt, j) => q.run('INSERT INTO clinic_reviews(clinic_id,author,rating,body,created_at) VALUES(?,?,?,?,?)', row.id, REVIEW_AUTHOR[(i + j) % REVIEW_AUTHOR.length] + ' (sample)', rt, REVIEW_TEXT[(i + j) % REVIEW_TEXT.length], Date.now() - (j + 1) * 9 * 86400e3));
+      }
+      q.run('INSERT OR IGNORE INTO pin_areas(pin,area,city,lat,lng) VALUES(?,?,?,?,?)', pin, area, city, lat, lng);
+    });
+    for (const p of PIN_EXTRA) q.run('INSERT OR IGNORE INTO pin_areas(pin,area,city,lat,lng) VALUES(?,?,?,?,?)', ...p);
+  });
+}
+
 const doctors = [
   ['Dr. Anjali Rao (sample)', 'Dermatologist', 12, 50000, 'Acne, pigmentation and sensitive-skin care.', 'English, Hindi, Telugu', 4.8],
   ['Dr. Rohit Mehta (sample)', 'Dermatologist & Trichologist', 9, 45000, 'Hair fall, dandruff and scalp conditions.', 'English, Hindi, Gujarati', 4.7],
@@ -68,19 +106,19 @@ const offers = [
 const serviceable = [['500', 'Hyderabad'], ['560', 'Bengaluru'], ['400', 'Mumbai'], ['110', 'Delhi'], ['600', 'Chennai'], ['411', 'Pune'], ['700', 'Kolkata'], ['380', 'Ahmedabad'], ['302', 'Jaipur']];
 
 export function seedSampleData() {
-  if (q.get('SELECT COUNT(*) c FROM clinics').c) return;
   tx(() => {
-    clinics.forEach((c, i) => q.run('INSERT INTO clinics(name,pin,city,address,description,fee,lat,lng,phone,hours,hue) VALUES(?,?,?,?,?,?,?,?,?,?,?)', c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], '+91 90000 0' + String(1000 + i), 'Mon–Sat 10:00–18:00', c[8] % 360));
-    doctors.forEach((d) => q.run('INSERT INTO doctors(name,speciality,experience,fee,bio,languages,rating) VALUES(?,?,?,?,?,?,?)', ...d));
-    pmuServices.forEach((s) => q.run('INSERT INTO pmu_services(name,description,price,duration_min) VALUES(?,?,?,?)', ...s));
-    artists.forEach((a) => q.run('INSERT INTO artists(name,studio,studio_address,pin,rating,bio,services,lat,lng,experience) VALUES(?,?,?,?,?,?,?,?,?,?)', a[0], a[1], a[2], a[3], a[4], a[5], JSON.stringify(a[6]), a[7], a[8], a[9]));
-    brands.forEach((b) => q.run('INSERT INTO brands(name,tagline,sponsored,hue) VALUES(?,?,?,?)', ...b));
-    products.forEach((p) => q.run('INSERT INTO products(sku,brand,name,category,price,mrp,stock,ingredients,description,tags,hue,size) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], JSON.stringify(p[9]), p[10], p[11]));
-    offers.forEach((o) => q.run('INSERT INTO offers(title,subtitle,percent,category,brand,hue) VALUES(?,?,?,?,?,?)', ...o));
-    serviceable.forEach((s) => q.run('INSERT INTO serviceable(prefix,city) VALUES(?,?)', ...s));
+    if (q.get('SELECT COUNT(*) c FROM products').c === 0) {
+      doctors.forEach((d) => q.run('INSERT INTO doctors(name,speciality,experience,fee,bio,languages,rating) VALUES(?,?,?,?,?,?,?)', ...d));
+      pmuServices.forEach((s) => q.run('INSERT INTO pmu_services(name,description,price,duration_min) VALUES(?,?,?,?)', ...s));
+      artists.forEach((a) => q.run('INSERT INTO artists(name,studio,studio_address,pin,rating,bio,services,lat,lng,experience) VALUES(?,?,?,?,?,?,?,?,?,?)', a[0], a[1], a[2], a[3], a[4], a[5], JSON.stringify(a[6]), a[7], a[8], a[9]));
+      brands.forEach((b) => q.run('INSERT INTO brands(name,tagline,sponsored,hue) VALUES(?,?,?,?)', ...b));
+      products.forEach((p) => q.run('INSERT INTO products(sku,brand,name,category,price,mrp,stock,ingredients,description,tags,hue,size) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], JSON.stringify(p[9]), p[10], p[11]));
+      offers.forEach((o) => q.run('INSERT INTO offers(title,subtitle,percent,category,brand,hue) VALUES(?,?,?,?,?,?)', ...o));
+      serviceable.forEach((s) => q.run('INSERT INTO serviceable(prefix,city) VALUES(?,?)', ...s));
+    }
+    ensureSampleClinics();
   });
 }
-
 
 // Always-needed defaults (packages). Prices/features are editable by staff afterwards.
 export function seedCore() {

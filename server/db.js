@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS checkins(
 
 CREATE TABLE IF NOT EXISTS clinics(
   id INTEGER PRIMARY KEY, name TEXT, pin TEXT, city TEXT, address TEXT, description TEXT,
-  fee INTEGER, lat REAL, lng REAL, phone TEXT, hours TEXT, hue INTEGER, active INTEGER NOT NULL DEFAULT 1
+  fee INTEGER, lat REAL, lng REAL, phone TEXT, hours TEXT, hue INTEGER, active INTEGER NOT NULL DEFAULT 1,
+  area TEXT, categories TEXT, services TEXT, placement_until TEXT, is_sample INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS doctors(
   id INTEGER PRIMARY KEY, name TEXT, speciality TEXT, experience INTEGER, fee INTEGER,
@@ -86,10 +87,8 @@ CREATE TABLE IF NOT EXISTS bookings(
   kind TEXT NOT NULL, target_id INTEGER NOT NULL, service_id INTEGER, title TEXT,
   slot_start TEXT NOT NULL, duration_min INTEGER DEFAULT 30, reason TEXT, amount INTEGER NOT NULL,
   status TEXT NOT NULL, expires_at INTEGER, accepted_at INTEGER, meeting_url TEXT,
-  reminded INTEGER DEFAULT 0, created_at INTEGER, updated_at INTEGER
+  reminded INTEGER DEFAULT 0, created_at INTEGER, updated_at INTEGER, doctor_id INTEGER
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_slot_active ON bookings(kind, target_id, slot_start)
-  WHERE status IN ('pending_payment','pending_acceptance','confirmed','charge_failed');
 CREATE INDEX IF NOT EXISTS idx_bookings_user ON bookings(user_id);
 
 CREATE TABLE IF NOT EXISTS payments(
@@ -133,6 +132,19 @@ CREATE TABLE IF NOT EXISTS audit_log(
   id INTEGER PRIMARY KEY, actor_kind TEXT, actor_id INTEGER, actor_name TEXT, action TEXT NOT NULL,
   resource TEXT, target_id TEXT, detail TEXT, created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS clinic_doctors(
+  id INTEGER PRIMARY KEY, clinic_id INTEGER NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, speciality TEXT, experience INTEGER, bio TEXT, active INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_clinic_doctors ON clinic_doctors(clinic_id);
+CREATE TABLE IF NOT EXISTS clinic_reviews(
+  id INTEGER PRIMARY KEY, clinic_id INTEGER NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
+  author TEXT, rating INTEGER NOT NULL, body TEXT, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_clinic_reviews ON clinic_reviews(clinic_id);
+CREATE TABLE IF NOT EXISTS pin_areas(
+  pin TEXT PRIMARY KEY, area TEXT, city TEXT, lat REAL NOT NULL, lng REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS notifications(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title TEXT, body TEXT, link TEXT, read INTEGER DEFAULT 0, created_at INTEGER, dedupe_key TEXT UNIQUE
@@ -144,7 +156,25 @@ export function initDb(file) {
   db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   db.exec(SCHEMA);
+  migrate();
   return db;
+}
+
+function ensureColumn(table, col, def) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+}
+// Upgrades databases created by older versions (CREATE TABLE IF NOT EXISTS never alters existing tables)
+function migrate() {
+  ensureColumn('clinics', 'area', 'TEXT');
+  ensureColumn('clinics', 'categories', 'TEXT');
+  ensureColumn('clinics', 'services', 'TEXT');
+  ensureColumn('clinics', 'placement_until', 'TEXT');
+  ensureColumn('clinics', 'is_sample', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('bookings', 'doctor_id', 'INTEGER');
+  // one active booking per clinic *doctor* per slot (older index was per clinic)
+  db.exec('DROP INDEX IF EXISTS idx_slot_active');
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_slot_active2 ON bookings(kind, target_id, IFNULL(doctor_id,0), slot_start)
+    WHERE status IN ('pending_payment','pending_acceptance','confirmed','charge_failed')`);
 }
 
 let depth = 0;

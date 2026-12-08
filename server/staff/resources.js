@@ -4,6 +4,7 @@ import { q } from '../db.js';
 import { bad } from '../util.js';
 import { STEP_IDS, PRODUCT_CATEGORIES } from '../routine.js';
 import { SETTING_DEFS, setSetting, getSetting } from '../settings.js';
+import { CATEGORIES } from '../clinics.js';
 
 const f = {
   str: (label, o = {}) => ({ type: 'str', label, max: 120, ...o }),
@@ -17,6 +18,7 @@ const f = {
   prefix: (label, o = {}) => ({ type: 'prefix', label, ...o }),
   strlist: (label, o = {}) => ({ type: 'strlist', label, max: 80, maxItems: 20, ...o }),
   idlist: (label, from, o = {}) => ({ type: 'idlist', label, from, ...o }),
+  ref: (label, from, o = {}) => ({ type: 'ref', label, from, ...o }),
   date: (label, o = {}) => ({ type: 'date', label, ...o }),
   hue: (label = 'Colour hue (0–360)') => ({ type: 'int', label, min: 0, max: 360 }),
   slug: (label, o = {}) => ({ type: 'slug', label, ...o }),
@@ -26,7 +28,15 @@ export const RESOURCES = {
   clinics: { label: 'Clinics (onboarding)', table: 'clinics', pk: 'id', active: true, partner: 'clinic', list: ['name', 'city', 'pin', 'fee'], fields: {
     name: f.str('Clinic name', { req: 1 }), pin: f.pin('PIN code', { req: 1 }), city: f.str('City', { req: 1, max: 60 }), address: f.str('Address', { req: 1, max: 240 }),
     description: f.text('Description'), fee: f.money('Consultation fee (₹)', { req: 1 }), phone: f.str('Phone', { max: 30 }), hours: f.str('Opening hours', { max: 80 }),
-    lat: f.num('Latitude', { min: -90, max: 90 }), lng: f.num('Longitude', { min: -180, max: 180 }), hue: f.hue() } },
+    area: f.str('Area / locality shown on the card (e.g. Madhapur)', { max: 60 }),
+    categories: f.strlist('Categories (shown as filter chips)', { options: CATEGORIES, help: CATEGORIES.join(', ') }), services: f.strlist('Services offered', { max: 60, maxItems: 30 }),
+    placement_until: f.date('Paid placement until (leave blank for none)'),
+    lat: f.num('Latitude (required to appear in nearby search)', { min: -90, max: 90, req: 1 }), lng: f.num('Longitude (required to appear in nearby search)', { min: -180, max: 180, req: 1 }), hue: f.hue() } },
+  clinic_doctors: { label: 'Clinic doctors (in-person)', table: 'clinic_doctors', pk: 'id', active: true, list: ['name', 'clinic_id', 'speciality', 'experience'], fields: {
+    clinic_id: f.ref('Clinic', 'clinics', { req: 1 }), name: f.str('Doctor name', { req: 1 }), speciality: f.str('Speciality', { req: 1 }), experience: f.int('Experience (years)', { max: 70 }), bio: f.text('Bio') } },
+  pin_areas: { label: 'PIN code locations (for nearby search)', table: 'pin_areas', pk: 'pin', active: false, hardDelete: true, list: ['pin', 'area', 'city', 'lat', 'lng'], fields: {
+    pin: f.pin('PIN code', { req: 1, createOnly: true }), area: f.str('Area name', { req: 1, max: 60 }), city: f.str('City', { req: 1, max: 60 }),
+    lat: f.num('Latitude', { min: -90, max: 90, req: 1 }), lng: f.num('Longitude', { min: -180, max: 180, req: 1 }) } },
   doctors: { label: 'Online consultants', table: 'doctors', pk: 'id', active: true, partner: 'doctor', list: ['name', 'speciality', 'fee', 'rating'], fields: {
     name: f.str('Doctor name', { req: 1 }), speciality: f.str('Speciality', { req: 1 }), experience: f.int('Experience (years)', { max: 70 }), fee: f.money('Consultation fee (₹)', { req: 1 }),
     bio: f.text('Bio'), languages: f.str('Languages', { max: 120 }), rating: f.num('Rating (0–5)', { min: 0, max: 5 }) } },
@@ -88,6 +98,11 @@ function cleanField(key, fd, v) {
       if (arr.length > fd.maxItems || arr.some((x) => x.length > fd.max)) throw bad(`${fd.label} has too many/too long items`);
       if (fd.options && arr.some((x) => !fd.options.includes(x))) throw bad(`${fd.label}: unknown step id`);
       return arr;
+    }
+    case 'ref': {
+      const id = Number(v);
+      if (!Number.isInteger(id) || !q.get(`SELECT 1 x FROM ${RESOURCES[fd.from].table} WHERE id=?`, id)) throw bad(`${fd.label}: choose a valid item`);
+      return id;
     }
     case 'idlist': {
       const arr = (Array.isArray(v) ? v : String(v).split(',')).map(Number).filter(Boolean);

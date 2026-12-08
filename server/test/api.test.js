@@ -54,10 +54,11 @@ async function pay(token, kind, refId) {
   assert.equal(o.status, 200, JSON.stringify(o));
   return call('POST', '/api/payments/verify', { token, body: { razorpay_order_id: o.orderId, razorpay_payment_id: 'pay_mock_' + o.orderId.slice(-6), razorpay_signature: 'mock' } });
 }
-async function firstSlot(kind, targetId, skipDays = 0) {
-  const first = await call('GET', `/api/directory/slots?kind=${kind}&targetId=${targetId}`);
+async function firstSlot(kind, targetId, skipDays = 0, doctorId = '') {
+  const dq = doctorId ? `&doctorId=${doctorId}` : '';
+  const first = await call('GET', `/api/directory/slots?kind=${kind}&targetId=${targetId}${dq}`);
   for (const day of first.days.slice(skipDays)) {
-    const r = await call('GET', `/api/directory/slots?kind=${kind}&targetId=${targetId}&day=${day}`);
+    const r = await call('GET', `/api/directory/slots?kind=${kind}&targetId=${targetId}&day=${day}${dq}`);
     const s = r.slots.find((x) => x.available);
     if (s) return s.start;
   }
@@ -201,14 +202,20 @@ test('clinic: pin search, slot, payment, double-booking blocked, cancel', async 
   assert.equal(none.items.length, 0);
   const cl = (await call('GET', '/api/directory/clinics?pin=500081')).items;
   assert.ok(cl.length >= 2);
-  const slot = await firstSlot('clinic', cl[0].id, 3); // well outside the free-cancellation window
-  const b = await call('POST', '/api/bookings', { token, body: { kind: 'clinic', targetId: cl[0].id, slot } });
+  const detail = await call('GET', `/api/directory/clinics/${cl[0].id}`);
+  assert.ok(detail.doctors.length >= 2, 'sample clinics have doctors');
+  const doc = detail.doctors[0];
+  const slot = await firstSlot('clinic', cl[0].id, 3, doc.id); // well outside the free-cancellation window
+  assert.equal((await call('POST', '/api/bookings', { token, body: { kind: 'clinic', targetId: cl[0].id, slot } })).status, 400, 'a doctor must be chosen');
+  const b = await call('POST', '/api/bookings', { token, body: { kind: 'clinic', targetId: cl[0].id, doctorId: doc.id, slot } });
   assert.equal(b.status, 200);
   assert.equal(b.amount, cl[0].fee);
-  const retry = await call('POST', '/api/bookings', { token, body: { kind: 'clinic', targetId: cl[0].id, slot } });
+  const retry = await call('POST', '/api/bookings', { token, body: { kind: 'clinic', targetId: cl[0].id, doctorId: doc.id, slot } });
   assert.equal(retry.refId, b.refId, 'retry reuses own hold');
   const u2 = await newUser();
-  assert.equal((await call('POST', '/api/bookings', { token: u2.token, body: { kind: 'clinic', targetId: cl[0].id, slot } })).status, 409);
+  assert.equal((await call('POST', '/api/bookings', { token: u2.token, body: { kind: 'clinic', targetId: cl[0].id, doctorId: doc.id, slot } })).status, 409, 'same doctor, same slot');
+  const other = detail.doctors[1];
+  assert.equal((await call('POST', '/api/bookings', { token: u2.token, body: { kind: 'clinic', targetId: cl[0].id, doctorId: other.id, slot } })).status, 200, 'another doctor can take the same time');
   assert.equal((await pay(token, 'booking', b.refId)).status, 'captured');
   const list = (await call('GET', '/api/bookings', { token })).items;
   assert.equal(list[0].status, 'confirmed');
@@ -422,7 +429,7 @@ test('staff: employee changes need super-admin approval; everything is audited',
 
 test('staff: onboarding a clinic creates a partner login; settings drive pricing; package edit', async () => {
   const emp = await newStaff('employee'), sup = await newStaff('superadmin');
-  const clinic = { name: 'Onboard Clinic', pin: '500081', city: 'Hyderabad', address: '1 Main Rd', fee: 55000, hours: 'Mon–Sat', _partner: { mobile: '9000011111', password: 'Partner#2024' } };
+  const clinic = { name: 'Onboard Clinic', pin: '500081', city: 'Hyderabad', address: '1 Main Rd', fee: 55000, hours: 'Mon–Sat', lat: 17.45, lng: 78.39, categories: 'Dermatology, Acne Care', area: 'Madhapur', _partner: { mobile: '9000011111', password: 'Partner#2024' } };
   const s1 = await call('POST', '/api/staff/data/clinics', { token: emp.token, body: { action: 'create', values: clinic } });
   const view = (await call('GET', '/api/staff/requests?status=pending', { token: sup.token })).items.find((x) => x.id === s1.requestId);
   assert.equal(view.partnerLogin, '9000011111');
@@ -468,4 +475,122 @@ test('public: partner enquiry creates a lead for staff; honeypot ignored', async
   const leads = (await call('GET', '/api/staff/leads', { token: emp.token })).items;
   assert.ok(leads.some((l) => l.name === 'Dr X' && l.status === 'new'));
   assert.ok(!leads.some((l) => l.name === 'Bot'));
+});
+
+// ---------------- Clinic finder ----------------
+const KM = 0.008993; // degrees of latitude per km
+let cn = 0;
+function addClinic({ name, km, cats = ['Dermatology'], paid = null, ratings = [], lng = 85.14, lat0 = 25.6 }) {
+  const info = q.run('INSERT INTO clinics(name,pin,city,address,description,fee,lat,lng,hue,area,categories,services,placement_until) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    name, '800001', 'Patna', 'Test road', 'Test clinic', 50000 + ++cn, lat0 + km * KM, lng, 200, 'Area ' + name, JSON.stringify(cats), JSON.stringify(['Consult']), paid);
+  const id = Number(info.lastInsertRowid);
+  q.run('INSERT INTO clinic_doctors(clinic_id,name,speciality) VALUES(?,?,?)', id, 'Dr Test ' + name, 'Dermatologist');
+  ratings.forEach((r, i) => q.run('INSERT INTO clinic_reviews(clinic_id,author,rating,body,created_at) VALUES(?,?,?,?,?)', id, 'T', r, 'ok', Date.now() - i));
+  return id;
+}
+const names = (r) => r.items.map((x) => x.name);
+
+test('finder: geocoding by PIN (exact, approximate, unknown)', async () => {
+  const ex = await call('GET', '/api/directory/geocode?pin=500081');
+  assert.equal(ex.area, 'Madhapur'); assert.equal(ex.approx, false); assert.ok(Math.abs(ex.lat - 17.4484) < 0.01);
+  const ap = await call('GET', '/api/directory/geocode?pin=500099');
+  assert.equal(ap.approx, true); assert.equal(ap.city, 'Hyderabad');
+  assert.equal((await call('GET', '/api/directory/geocode?pin=999999')).status, 404);
+  assert.equal((await call('GET', '/api/directory/geocode?pin=12')).status, 400);
+});
+
+test('finder: radius + category filters, paid placement ordering, tie-breaks, no duplicates', async () => {
+  q.run("INSERT OR REPLACE INTO pin_areas(pin,area,city,lat,lng) VALUES('800001','Test Area','Patna',25.6,85.14)");
+  const FUTURE = '2099-01-01', PAST = '2020-01-01';
+  addClinic({ name: 'P1 paid 4.9 n3 4km', km: 4, paid: FUTURE, ratings: [5, 5, 5], cats: ['Acne Care'] });
+  addClinic({ name: 'P2 paid 4.9 n3 2km', km: 2, paid: FUTURE, ratings: [5, 5, 5], cats: ['Acne Care', 'Hair & Scalp'] });
+  addClinic({ name: 'P3 paid 4.9 n10 6km', km: 6, paid: FUTURE, ratings: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5] });
+  addClinic({ name: 'P4 paid unrated 1km', km: 1, paid: FUTURE });
+  addClinic({ name: 'P5 paid 3.0 1.5km', km: 1.5, paid: FUTURE, ratings: [3] });
+  addClinic({ name: 'N1 free 5.0 0.5km', km: 0.5, ratings: [5, 5], cats: ['Hair & Scalp'] });
+  addClinic({ name: 'N2 free unrated 3km', km: 3 });
+  addClinic({ name: 'P6 expired placement 1km', km: 1.01, paid: PAST, ratings: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5] });
+  addClinic({ name: 'P7 paid but 12km away', km: 12, paid: FUTURE, ratings: [5, 5, 5, 5, 5] });
+  const s = (qs) => call('GET', `/api/directory/clinics/search?pin=800001&${qs}`);
+
+  const r10 = await s('radius=10');
+  assert.deepEqual(names(r10), ['P3 paid 4.9 n10 6km', 'P2 paid 4.9 n3 2km', 'P1 paid 4.9 n3 4km', 'P5 paid 3.0 1.5km', 'P4 paid unrated 1km', 'N1 free 5.0 0.5km', 'P6 expired placement 1km', 'N2 free unrated 3km']);
+  assert.equal(new Set(r10.items.map((x) => x.id)).size, r10.items.length, 'no clinic is shown twice');
+  assert.ok(!names(r10).includes('P7 paid but 12km away'), 'paid placement never overrides the radius');
+  assert.ok(r10.items.every((x) => !('paid' in x) && !('placement_until' in x)), 'paid status is not exposed');
+  assert.ok(r10.items.every((x) => x.distanceKm <= 10 && 'nextSlot' in x && 'rating' in x && 'reviewCount' in x && x.fee > 0));
+
+  const r5 = await s('radius=5');
+  assert.deepEqual(names(r5), ['P2 paid 4.9 n3 2km', 'P1 paid 4.9 n3 4km', 'P5 paid 3.0 1.5km', 'P4 paid unrated 1km', 'N1 free 5.0 0.5km', 'P6 expired placement 1km', 'N2 free unrated 3km']);
+  const r3 = await s('radius=3');
+  assert.deepEqual(names(r3), ['P2 paid 4.9 n3 2km', 'P5 paid 3.0 1.5km', 'P4 paid unrated 1km', 'N1 free 5.0 0.5km', 'P6 expired placement 1km', 'N2 free unrated 3km']);
+  assert.equal((await s('')).radius, 5, 'default radius is 5 km');
+
+  // category filter happens BEFORE ordering
+  assert.deepEqual(names(await s('radius=5&category=Acne%20Care')), ['P2 paid 4.9 n3 2km', 'P1 paid 4.9 n3 4km']);
+  assert.deepEqual(names(await s('radius=5&category=Hair%20%26%20Scalp')), ['P2 paid 4.9 n3 2km', 'N1 free 5.0 0.5km']);
+  // chips come from the clinic data, not a fixed list
+  const chips = (await s('radius=5')).categories;
+  assert.deepEqual(chips.map((c) => c.name).sort(), ['Acne Care', 'Dermatology', 'Hair & Scalp']);
+  assert.equal(chips.find((c) => c.name === 'Acne Care').count, 2);
+  // "nearest" sort ignores paid placement
+  assert.deepEqual(names(await s('radius=3&sort=nearest')).slice(0, 3), ['N1 free 5.0 0.5km', 'P4 paid unrated 1km', 'P6 expired placement 1km']);
+  // empty result + validation
+  const empty = await s('radius=3&category=Pigmentation');
+  assert.equal(empty.total, 0); assert.deepEqual(empty.items, []); assert.ok(empty.categories.length > 0, 'chips are still returned for the empty state');
+  assert.equal((await s('radius=7')).status, 400);
+  assert.equal((await s('category=Nope')).status, 400);
+  assert.equal((await call('GET', '/api/directory/clinics/search?lat=abc&lng=1')).status, 400);
+  assert.equal((await call('GET', '/api/directory/clinics/search?lat=95&lng=1')).status, 400);
+  assert.equal((await call('GET', '/api/directory/clinics/search?pin=999999')).status, 404);
+  // GPS origin works and gets a friendly label
+  const gps = await call('GET', '/api/directory/clinics/search?lat=25.6&lng=85.14&radius=3');
+  assert.equal(gps.origin.source, 'gps'); assert.match(gps.origin.label, /Test Area/); assert.equal(gps.total, 6);
+  // paid placement that has ended stops counting; one that starts to apply re-orders on the next request
+  q.run("UPDATE clinics SET placement_until=? WHERE name LIKE 'P2 paid%'", PAST);
+  assert.equal((await s('radius=5')).items[0].name, 'P1 paid 4.9 n3 4km');
+});
+
+test('finder: clinic details (doctors, reviews, services, availability) + per-doctor slots', async () => {
+  const user = await newUser(), user2 = await newUser();
+  const id = q.get("SELECT id FROM clinics WHERE name LIKE 'N1 free%'").id;
+  q.run('INSERT INTO clinic_doctors(clinic_id,name,speciality) VALUES(?,?,?)', id, 'Dr Second', 'Dermatologist');
+  const d = await call('GET', `/api/directory/clinics/${id}`);
+  assert.equal(d.clinic.reviewCount, 2); assert.equal(d.clinic.rating, 5); assert.deepEqual(d.clinic.services, ['Consult']);
+  assert.equal(d.doctors.length, 2); assert.ok(d.doctors.every((x) => x.nextSlot)); assert.equal(d.reviews.length, 2);
+  assert.ok(!('placement_until' in d.clinic));
+  const [a, b] = d.doctors;
+  const slot = await firstSlot('clinic', id, 2, a.id);
+  assert.equal((await call('POST', '/api/bookings', { token: user.token, body: { kind: 'clinic', targetId: id, doctorId: 999999, slot } })).status, 400);
+  assert.equal((await call('POST', '/api/bookings', { token: user.token, body: { kind: 'clinic', targetId: id, doctorId: a.id, slot } })).status, 200);
+  const slotsA = await call('GET', `/api/directory/slots?kind=clinic&targetId=${id}&doctorId=${a.id}&day=${slot.slice(0, 10)}`);
+  const slotsB = await call('GET', `/api/directory/slots?kind=clinic&targetId=${id}&doctorId=${b.id}&day=${slot.slice(0, 10)}`);
+  assert.equal(slotsA.slots.find((x) => x.start === slot).available, false, 'Dr A is taken');
+  assert.equal(slotsB.slots.find((x) => x.start === slot).available, true, 'Dr B is still free');
+  assert.equal((await call('POST', '/api/bookings', { token: user2.token, body: { kind: 'clinic', targetId: id, doctorId: b.id, slot } })).status, 200);
+  assert.equal((await call('GET', `/api/directory/slots?kind=clinic&targetId=${id}&doctorId=999999`)).status, 404);
+  // booking confirmation payload carries the doctor for the arrival screen
+  const bk = await call('POST', '/api/bookings', { token: user.token, body: { kind: 'clinic', targetId: id, doctorId: a.id, slot: await firstSlot('clinic', id, 4, a.id) } });
+  await pay(user.token, 'booking', bk.refId);
+  const got = (await call('GET', `/api/bookings/${bk.refId}`, { token: user.token })).booking;
+  assert.equal(got.status, 'confirmed'); assert.equal(got.target.doctor, a.name); assert.ok(got.target.lat);
+});
+
+test('finder: staff can onboard a clinic with coordinates + categories and it shows up in search after approval', async () => {
+  const emp = await newStaff('employee'), sup = await newStaff('superadmin');
+  const noCoords = await call('POST', '/api/staff/data/clinics', { token: emp.token, body: { action: 'create', values: { name: 'X', pin: '500081', city: 'Hyderabad', address: 'a', fee: 40000 } } });
+  assert.equal(noCoords.status, 400, 'coordinates are required');
+  const sub = await call('POST', '/api/staff/data/clinics', { token: emp.token, body: { action: 'create', values: { name: 'Onboarded Near Madhapur', pin: '500081', city: 'Hyderabad', area: 'Madhapur', address: 'Plot 1', fee: 42000, lat: 17.449, lng: 78.391, categories: 'Hair & Scalp', placement_until: '2099-01-01' } } });
+  assert.equal(sub.status, undefined === sub.status ? 200 : sub.status);
+  assert.equal((await call('GET', '/api/directory/clinics/search?pin=500081&radius=3&category=Hair%20%26%20Scalp')).items.some((c) => c.name === 'Onboarded Near Madhapur'), false);
+  await call('POST', `/api/staff/requests/${sub.requestId}/approve`, { token: sup.token, body: {} });
+  const res = await call('GET', '/api/directory/clinics/search?pin=500081&radius=3&category=Hair%20%26%20Scalp');
+  assert.equal(res.items[0].name, 'Onboarded Near Madhapur', 'paid + category + radius');
+  assert.equal((await call('POST', '/api/staff/data/clinics', { token: emp.token, body: { action: 'create', values: { name: 'Bad', pin: '500081', city: 'H', address: 'a', fee: 1, lat: 1, lng: 1, categories: 'Plastic Surgery' } } })).status, 400, 'unknown category rejected');
+  // doctors for a clinic through the back office
+  const cid = q.get("SELECT id FROM clinics WHERE name='Onboarded Near Madhapur'").id;
+  const dsub = await call('POST', '/api/staff/data/clinic_doctors', { token: sup.token, body: { action: 'create', values: { clinic_id: cid, name: 'Dr Added', speciality: 'Dermatologist' } } });
+  assert.equal(dsub.applied, true);
+  assert.equal((await call('GET', `/api/directory/clinics/${cid}`)).doctors[0].name, 'Dr Added');
+  assert.equal((await call('POST', '/api/staff/data/clinic_doctors', { token: sup.token, body: { action: 'create', values: { clinic_id: 99999, name: 'X', speciality: 'Y' } } })).status, 400);
 });

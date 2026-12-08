@@ -30,19 +30,34 @@ export function daysAhead(n = 14) {
   return out;
 }
 
-export function slotsFor(kind, targetId, day) {
+const dayClosed = (kind, day) => CFG[kind].closedSun && new Date(day + 'T00:00:00Z').getUTCDay() === 0;
+const slotsOfDay = (kind, day, taken) => timesFor(kind).map((t) => {
+  const iso = slotIso(day, t);
+  return { start: iso, label: t, available: Date.parse(iso) > Date.now() + LEAD_MS && !taken.has(iso) };
+});
+const takenSql = `status IN (${ACTIVE.map(() => '?').join(',')})`;
+
+// doctorId: clinic doctor (clinic bookings); null for clinic-level / consult / pmu
+export function slotsFor(kind, targetId, day, doctorId = null) {
   if (!CFG[kind]) throw bad('Unknown kind');
-  if (!daysAhead().includes(day)) return [];
-  const dow = new Date(day + 'T00:00:00Z').getUTCDay();
-  if (CFG[kind].closedSun && dow === 0) return [];
-  const taken = new Set(q.all(`SELECT slot_start FROM bookings WHERE kind=? AND target_id=? AND slot_start LIKE ? AND status IN (${ACTIVE.map(() => '?').join(',')})`, kind, targetId, day + '%', ...ACTIVE).map((r) => r.slot_start));
-  return timesFor(kind).map((t) => {
-    const iso = slotIso(day, t);
-    return { start: iso, label: t, available: Date.parse(iso) > Date.now() + LEAD_MS && !taken.has(iso) };
-  });
+  if (!daysAhead().includes(day) || dayClosed(kind, day)) return [];
+  const taken = new Set(q.all(`SELECT slot_start FROM bookings WHERE kind=? AND target_id=? AND IFNULL(doctor_id,0)=? AND slot_start LIKE ? AND ${takenSql}`, kind, targetId, doctorId || 0, day + '%', ...ACTIVE).map((r) => r.slot_start));
+  return slotsOfDay(kind, day, taken);
 }
 
-export function isValidSlot(kind, targetId, iso) {
+export function isValidSlot(kind, targetId, iso, doctorId = null) {
   const day = String(iso).slice(0, 10);
-  return slotsFor(kind, targetId, day).some((s) => s.start === iso && s.available);
+  return slotsFor(kind, targetId, day, doctorId).some((s) => s.start === iso && s.available);
+}
+
+// first free slot in the next `n` days (one query, computed in memory) – used on clinic cards
+export function nextAvailable(kind, targetId, doctorId = null, n = 14) {
+  const days = daysAhead(n);
+  const taken = new Set(q.all(`SELECT slot_start FROM bookings WHERE kind=? AND target_id=? AND IFNULL(doctor_id,0)=? AND slot_start>=? AND ${takenSql}`, kind, targetId, doctorId || 0, days[0], ...ACTIVE).map((r) => r.slot_start));
+  for (const day of days) {
+    if (dayClosed(kind, day)) continue;
+    const s = slotsOfDay(kind, day, taken).find((x) => x.available);
+    if (s) return s.start;
+  }
+  return null;
 }
