@@ -45,7 +45,7 @@ function card(b, redraw, isNew) {
   if (['expired', 'declined'].includes(b.status) && b.kind === 'pmu') acts.push(h('button.btn.small.primary', { onclick: () => go('#/pmu') }, 'Choose another artist'));
   return h('div.card.col.gap8' + (isNew ? '.new' : ''), { 'data-pending': b.status === 'pending_acceptance' ? '1' : null, style: isNew ? { borderColor: 'var(--brand)', boxShadow: '0 0 0 3px rgba(154,135,188,.25)' } : null },
     h('div.row.between', h('span.small.muted', icon(ic), ` ${kindLabel}`), h('span.badge.' + cls, lab)),
-    h('b', b.title), b.target?.name && h('div.small.muted', [b.target.name, b.target.address].filter(Boolean).join(' · ')),
+    h('b', b.title), b.target?.name && h('div.small.muted', [b.target.name, b.target.address].filter(Boolean).join(' · ')), b.target?.doctor && h('div.small', icon('user'), ` ${b.target.doctor}`),
     h('div', fmtSlot(b.slot)), h('div.small.muted', `Ref ${b.ref} · ${inr(b.amount)}`),
     b.status === 'pending_acceptance' && h('div.note', `Waiting for the artist. You’re charged only if they accept. Expires ${fmtDateTime(b.expiresAt)}.`),
     b.status === 'charge_failed' && h('div.note', 'The artist accepted but the charge failed. Retry payment to secure your slot.'),

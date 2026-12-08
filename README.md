@@ -7,7 +7,7 @@ Mobile-first web app (installable PWA) implementing the customer journey in
 |---|---|
 | Landing Home → tap option → login/register (mobile + OTP) → continue to tapped option | `web/js/screens/home.js`, `auth.js`, `router.js` |
 | **Curate Your Skin** – quiz → skin type → selfie → concerns (Extreme → clinic/consult) → routine details → avatar → package → Razorpay → plan → Save → reminders → daily check-offs → streak | `curate.js`, `plan.js`, `server/routes/skin.js`, `plan.js` |
-| **Find Your Clinic** – PIN → clinics → slot → fee → pay → My Bookings → Get Directions | `clinics.js`, `bookings.js` |
+| **Find a Clinic** – illustrated journey → *Use my location* / *Enter PIN* → category chips, 3/5/10 km, ordered list → clinic details (doctors, services, reviews) → doctor + slot → pay → arrival confirmation → Get directions | `clinics.js`, `clinic-detail.js`, `illustration.js`, `server/clinics.js`, `server/routes/directory.js` |
 | **Shop Products** – rotating offers, sponsored brands, search, stock, cart, PIN delivery check, discounts, pay, order ID, tracking | `shop.js`, `server/routes/shop.js` |
 | **Ingredient Check** – checks an ingredient list against your skin profile | `ingredients.js`, `server/ingredients.js` |
 | **Skin Analysis** – 1st check free; selfie → score, **highlighted problem areas**, enlargeable photo, face report, improve options. Re-checks are paid; **progress chart + before/after slider + “what changed”** | `analysis.js`, `viewer.js`, `server/routes/skin.js`, `ai.js`, `report.js` |

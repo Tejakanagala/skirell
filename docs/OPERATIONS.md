@@ -12,6 +12,15 @@ Clinics · Online consultants (doctors) · PMU artists & services/prices · Prod
 "Delete" = **deactivate** (hidden from the app, restorable) so old bookings/orders keep working.
 Rules for the approval flow: `server/routes/staff.js`; field schemas/validation: `server/staff/resources.js` (add a field there and it appears in the UI, diff view and validation).
 
+## Clinic finder – how it works
+* **Origin:** the customer taps *Use my location* (browser GPS, asked only on tap, needs HTTPS) or enters a PIN code. A PIN is turned into coordinates from the `pin_areas` table (back office → *PIN code locations*), then from clinics sharing that PIN, then as an *approximate* area average of the first 3 digits. **The sample PIN coordinates are approximate and only cover the sample cities** – add rows for every PIN you serve (or plug a geocoding API into `geocodePin()` in `server/clinics.js`).
+* **Filters:** radius 3 / 5 / 10 km (default 5, straight-line distance) and category. Category chips only list categories that exist among clinics within 10 km. A clinic must have latitude/longitude to appear.
+* **Order (single list, same card for everyone, no "sponsored" badges):** first filter by category and radius. Among the eligible clinics, **paid placements go first** – sorted by rating (rounded to 1 decimal) high→low, then review count, then distance; unrated paid clinics last. Everyone else follows nearest first. A paid clinic outside the radius never appears. The "Nearest first" option ignores paid placement.
+* **Paid placement:** back office → *Clinics* → "Paid placement until" (a date; blank = none). It is active through that date and never exposed to the app.
+* **Ratings** are the average of `clinic_reviews`. There is **no UI yet for customers to post reviews** (the sample reviews are fictional) – add "review after a completed visit" before relying on ratings.
+* **Doctors:** each clinic's doctors (back office → *Clinic doctors*) have their own calendar; two customers can book the same time with different doctors. A clinic with no doctors falls back to clinic-level slots.
+* **Existing databases** are upgraded automatically at start (new columns, per-doctor slot index, sample clinics enriched). Sample data is flagged and marked "Demo listing" on the details screen; set `SEED_SAMPLE_DATA=0` for production.
+
 ## Business rules (all in code, easy to change)
 | Rule | Where |
 |---|---|

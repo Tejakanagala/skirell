@@ -581,11 +581,13 @@ test('finder: staff can onboard a clinic with coordinates + categories and it sh
   const noCoords = await call('POST', '/api/staff/data/clinics', { token: emp.token, body: { action: 'create', values: { name: 'X', pin: '500081', city: 'Hyderabad', address: 'a', fee: 40000 } } });
   assert.equal(noCoords.status, 400, 'coordinates are required');
   const sub = await call('POST', '/api/staff/data/clinics', { token: emp.token, body: { action: 'create', values: { name: 'Onboarded Near Madhapur', pin: '500081', city: 'Hyderabad', area: 'Madhapur', address: 'Plot 1', fee: 42000, lat: 17.449, lng: 78.391, categories: 'Hair & Scalp', placement_until: '2099-01-01' } } });
-  assert.equal(sub.status, undefined === sub.status ? 200 : sub.status);
+  assert.equal(sub.applied, false);
   assert.equal((await call('GET', '/api/directory/clinics/search?pin=500081&radius=3&category=Hair%20%26%20Scalp')).items.some((c) => c.name === 'Onboarded Near Madhapur'), false);
   await call('POST', `/api/staff/requests/${sub.requestId}/approve`, { token: sup.token, body: {} });
   const res = await call('GET', '/api/directory/clinics/search?pin=500081&radius=3&category=Hair%20%26%20Scalp');
-  assert.equal(res.items[0].name, 'Onboarded Near Madhapur', 'paid + category + radius');
+  const order = names(res);
+  assert.ok(order.includes('Onboarded Near Madhapur'), 'shows up once approved (category + radius + coordinates)');
+  assert.ok(order.indexOf('Aura Skin & Hair Clinic') < order.indexOf('Onboarded Near Madhapur'), 'paid + rated outranks paid + unrated');
   assert.equal((await call('POST', '/api/staff/data/clinics', { token: emp.token, body: { action: 'create', values: { name: 'Bad', pin: '500081', city: 'H', address: 'a', fee: 1, lat: 1, lng: 1, categories: 'Plastic Surgery' } } })).status, 400, 'unknown category rejected');
   // doctors for a clinic through the back office
   const cid = q.get("SELECT id FROM clinics WHERE name='Onboarded Near Madhapur'").id;

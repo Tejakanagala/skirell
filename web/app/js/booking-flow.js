@@ -8,7 +8,7 @@ import { withBusy, errBox } from './components.js';
 export async function checkoutBooking(payload) {
   const b = await api.post('/bookings', payload);
   const res = await pay('booking', b.refId);
-  if (res?.ok) { go(`#/bookings?new=${b.refId}`); return true; }
+  if (res?.ok) { go(payload.kind === 'clinic' ? `#/clinic-booked/${b.refId}` : `#/bookings?new=${b.refId}`); return true; }
   return false;
 }
 

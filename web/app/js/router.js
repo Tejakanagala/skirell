@@ -30,7 +30,7 @@ export async function render() {
     const node = await m.r.handler({ params, query, path });
     if (my !== token) return;
     view.replaceChildren(node);
-    window.scrollTo(0, 0);
+    window.scrollTo(0, node.scrollY ?? 0); // a screen can ask to restore its scroll position (e.g. clinic list after Back)
     document.dispatchEvent(new CustomEvent('routed', { detail: { path } }));
   } catch (e) {
     if (my !== token) return;

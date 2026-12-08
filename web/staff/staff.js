@@ -122,12 +122,13 @@ async function form(res, row, submit, submitLabel) {
   const editing = !!row;
   const els = {}, extra = {};
   const lists = {};
-  for (const f of res.fields.filter((x) => x.type === 'idlist')) lists[f.key] = (await api('GET', '/data/' + f.from)).rows.filter((r) => r.active !== 0);
+  for (const f of res.fields.filter((x) => x.type === 'idlist' || x.type === 'ref')) lists[f.key] = (await api('GET', '/data/' + f.from)).rows.filter((r) => r.active !== 0);
   const input = (f) => {
     const v = row ? row[f.key] : undefined;
     if (f.type === 'text') return (els[f.key] = h('textarea.t', { rows: 3 }, v ?? ''));
     if (f.type === 'bool') return (els[f.key] = h('input', { type: 'checkbox', checked: !!v }));
     if (f.type === 'enum') return (els[f.key] = h('select.t', (f.req && editing ? [] : [h('option', { value: '' }, '— none —')]), ...f.options.map((o) => h('option', { value: o, selected: v === o }, o))));
+    if (f.type === 'ref') return (els[f.key] = h('select.t', ...lists[f.key].map((r) => h('option', { value: r.id, selected: v === r.id }, r.name || r.title))));
     if (f.type === 'idlist') { const set = new Set(v || []); const box = h('div.checks', lists[f.key].map((r) => h('label', h('input', { type: 'checkbox', value: r.id, checked: set.has(r.id) }), r.name || r.title))); els[f.key] = box; return box; }
     if (f.type === 'strlist') return (els[f.key] = h('input.t', { value: (v || []).join(', '), placeholder: 'comma separated' }));
     if (f.type === 'money') return (els[f.key] = h('input.t', { type: 'number', step: '0.01', min: 0, value: v != null ? v / 100 : '' }));
@@ -138,6 +139,7 @@ async function form(res, row, submit, submitLabel) {
   const read = (f) => {
     const el = els[f.key];
     if (f.type === 'bool') return el.checked;
+    if (f.type === 'ref') return Number(el.value);
     if (f.type === 'idlist') return [...el.querySelectorAll('input:checked')].map((i) => Number(i.value));
     if (f.type === 'money') return el.value === '' ? '' : Math.round(Number(el.value) * 100);
     if (f.type === 'int' || f.type === 'num') return el.value === '' ? '' : Number(el.value);
