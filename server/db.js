@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
+import { migrateUp } from './migrations/index.js';
 import path from 'node:path';
 
 export let db;
@@ -157,6 +158,7 @@ export function initDb(file) {
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   db.exec(SCHEMA);
   migrate();
+  migrateUp(db); // versioned, additive module migrations (see server/migrations)
   return db;
 }
 

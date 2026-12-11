@@ -6,7 +6,6 @@ import path from 'node:path';
 import { q, tx } from '../db.js';
 import { config } from '../config.js';
 import { QUIZ, CONCERNS, SEVERITIES, skinTypeFromAnswers, analyse, validateConcerns } from '../skin.js';
-import { evaluate } from '../ingredients.js';
 import { heuristicReport, compareHeuristic, cleanRegions } from '../report.js';
 import { aiEnabled, aiReport, aiCompare } from '../ai.js';
 import { getSetting } from '../settings.js';
@@ -199,15 +198,6 @@ r.put('/avatar', (req, res) => {
   const av = { tone: b.tone, hair: clamp(b.hair, 0, 3) | 0, hairColor: HEX.test(b.hairColor) ? b.hairColor : '#3b2a24', markers: (Array.isArray(b.markers) ? b.markers : []).filter((x) => CONCERNS.includes(x)).slice(0, 13) };
   q.run(`INSERT INTO skin_profiles(user_id,avatar,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET avatar=excluded.avatar, updated_at=excluded.updated_at`, req.user.id, JSON.stringify(av), Date.now());
   res.json({ avatar: av });
-});
-
-r.post('/ingredients/check', (req, res) => {
-  const text = str(req.body.text, 6000);
-  if (text.length < 3) throw bad('Paste an ingredient list or choose a product');
-  const prof = q.get('SELECT * FROM skin_profiles WHERE user_id=?', req.user.id);
-  const an = q.get('SELECT concerns FROM analyses WHERE user_id=? ORDER BY id DESC LIMIT 1', req.user.id);
-  const result = evaluate(text, prof, jparse(an?.concerns, []));
-  res.json({ ...result, profileUsed: !!prof, skin: prof?.skin_label || null });
 });
 
 export default r;

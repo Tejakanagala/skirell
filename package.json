@@ -8,8 +8,9 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch --env-file-if-exists=.env server/index.js",
-    "test": "node --disable-warning=ExperimentalWarning --test server/test/api.test.js",
+    "test": "node --disable-warning=ExperimentalWarning --test server/test/api.test.js server/test/ingredient.test.js",
     "staff:create": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/create-staff.js",
+    "migrate": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/migrate.js",
     "user:create": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/create-user.js"
   },
   "dependencies": {

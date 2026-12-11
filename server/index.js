@@ -4,11 +4,12 @@ import { seedSampleData, seedCore } from './seed.js';
 import { createApp } from './app.js';
 import { startSweeper } from './sweeper.js';
 import { gatewayMode } from './razorpay.js';
+import { seedIngredientTestData } from './ingredient/seed.js';
 
 assertProductionConfig();
 initDb(config.dbPath);
 seedCore();
-if (config.seedSample) seedSampleData();
+if (config.seedSample) { seedSampleData(); seedIngredientTestData(); }
 startSweeper();
 
 createApp().listen(config.port, () => {

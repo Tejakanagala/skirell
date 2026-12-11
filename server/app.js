@@ -18,6 +18,7 @@ import misc from './routes/misc.js';
 import { portal } from './routes/portal.js';
 import staff from './routes/staff.js';
 import publicRoutes from './routes/public.js';
+import ingredient from './routes/ingredient.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -69,6 +70,7 @@ export function createApp() {
   app.use('/api/portal', auth, portal);
   app.use('/api/staff', staff);
   app.use('/api/public', publicRoutes);
+  app.use('/api/v1', ingredient);
   app.use('/api/shop', shop);        // catalogue is public; orders are not
   app.use('/api/directory', directory);
   app.use('/api', auth, misc);
@@ -79,7 +81,8 @@ export function createApp() {
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {
-    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, ...err.extra });
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, requestId: _req.id, ...err.extra });
+    if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'That request is too large.', code: 'input_too_large', requestId: _req.id });
     if (err?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Photo is too large (max 6 MB)' });
     if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON' });
     if (err?.error?.description) return res.status(502).json({ error: 'Payment provider error: ' + err.error.description });

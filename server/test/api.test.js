@@ -281,18 +281,6 @@ test('online consultation: reason required, payment confirms and creates meeting
   assert.equal((await call('POST', '/api/bookings', { token, body: { kind: 'consult', targetId: docs[0].id, slot: '2020-01-01T10:00:00+05:30', reason: 'old slot' } })).status, 409);
 });
 
-test('ingredient checker uses the skin profile', async () => {
-  const { token } = await newUser();
-  const quiz = await call('GET', '/api/skin/quiz', { token });
-  const answers = Object.fromEntries(quiz.questions.map((x) => [x.id, x.id === 'q4' ? 2 : 0]));
-  await call('POST', '/api/skin/type', { token, body: { answers } });
-  const r = await call('POST', '/api/skin/ingredients/check', { token, body: { text: 'Water, Alcohol Denat., Fragrance, Glycerin, Ceramide NP' } });
-  assert.equal(r.verdict, 'not_recommended');
-  assert.ok(r.flags.some((f) => f.level === 'good'));
-  const ok = await call('POST', '/api/skin/ingredients/check', { token, body: { text: 'Water, Glycerin, Panthenol, Ceramide NP' } });
-  assert.equal(ok.verdict, 'good');
-});
-
 test('account deletion removes data', async () => {
   const u = await newUser();
   assert.equal((await call('DELETE', '/api/me', { token: u.token })).status, 200);

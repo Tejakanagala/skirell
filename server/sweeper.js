@@ -3,9 +3,11 @@ import { config } from './config.js';
 import { notify } from './notify.js';
 import { releaseBooking } from './payments.js';
 import { jparse } from './util.js';
+import { purgeExpired } from './ingredient/history.js';
 
 export function sweep() {
   const now = Date.now();
+  purgeExpired(); // Ingredient Check retention (hourly)
   // unpaid slot holds
   q.run("UPDATE bookings SET status='cancelled', updated_at=? WHERE status='pending_payment' AND created_at<?", now, now - config.holdMin * 60e3);
   // PMU requests the artist never answered
