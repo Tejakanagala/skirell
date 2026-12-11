@@ -141,7 +141,7 @@ test('database: a rule cannot exist without evidence (constraint)', () => {
 });
 
 test('migrations: applied, idempotent, roll back cleanly (and re-apply)', () => {
-  assert.deepEqual([...migrations.appliedVersions(db)], [1]);
+  assert.deepEqual([...migrations.appliedVersions(db)], [1, 2]);
   assert.deepEqual(migrations.migrateUp(db), [], 'running again does nothing');
 });
 

@@ -9,15 +9,15 @@ import { prefersReducedMotion } from '../illustration.js';
 // ------------------------------------------------------------------ state (kept for Back / refresh within the tab)
 const KEY = 'skirell.ic';
 const read = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { return {}; } };
-const st = { text: '', source: null, product: null, inputMethod: 'manual', productCategory: '', minor: false, allergies: '', useProfile: false, result: null, req: null, idem: null, ...read() };
-const persist = () => { try { sessionStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
-const reset = () => Object.assign(st, { text: '', source: null, product: null, inputMethod: 'manual', result: null, req: null, idem: null });
+export const st = { text: '', uncertain: [], note: '', testData: false, source: null, product: null, inputMethod: 'manual', productCategory: '', minor: false, allergies: '', useProfile: false, result: null, req: null, idem: null, ...read() };
+export const persist = () => { try { sessionStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
+const reset = () => Object.assign(st, { text: '', uncertain: [], note: '', testData: false, source: null, product: null, inputMethod: 'manual', result: null, req: null, idem: null });
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 const V1 = '/v1/ingredients';
 
 const VERIFY = { user_entered: ['Entered by you', 'Please check it against the label on your pack.'], retailer_entered: ['From the retailer’s listing', 'Not independently verified – check it against your pack.'], verified: ['Verified formulation', ''], unverified: ['Unverified', 'Please check it against your pack.'] };
 const DATA = { sample: ['Sample reference data – not verified', 'warn'], unverified: ['Reference data not yet reviewed', 'warn'], reviewed: ['Reviewed reference data', 'ok'] };
-const friendlyErr = (e) => (e.status === 429 ? e.message + (e.data?.retryAfter && e.data.retryAfter < 600 ? ` (try again in about ${Math.ceil(e.data.retryAfter / 60)} min)` : '') : e.message);
+export const friendlyErr = (e) => (e.status === 429 ? e.message + (e.data?.retryAfter && e.data.retryAfter < 600 ? ` (try again in about ${Math.ceil(e.data.retryAfter / 60)} min)` : '') : e.message);
 
 // ------------------------------------------------------------------ home
 function scanHero() {
@@ -38,9 +38,9 @@ function scanHero() {
 }
 
 const TILES = [
-  ['Scan ingredient label', 'Use your camera', 'camera', null],
-  ['Upload label photo', 'From your gallery', 'search', null],
-  ['Scan product barcode', 'Find it instantly', 'keypad', null],
+  ['Scan ingredient label', 'Use your camera', 'camera', '#/ingredients/label?mode=camera'],
+  ['Upload label photo', 'From your gallery', 'search', '#/ingredients/label?mode=upload'],
+  ['Scan product barcode', 'Find it instantly', 'keypad', '#/ingredients/barcode'],
   ['Search a product', 'By brand or name', 'bag', '#/ingredients/search'],
   ['Paste ingredients', 'Type or paste a list', 'clipboard', '#/ingredients/manual'],
   ['Recent checks', 'Your history', 'layers', '#/ingredients/history'],
@@ -53,8 +53,8 @@ export async function icHome() {
   const info = h('div.ic-usage');
   root.append(h('div.content.col',
     h('div.card.ic-top', scanHero(), h('h1', 'Know What’s Inside'), h('p.muted', 'Understand the ingredients in your skincare and haircare products.')),
-    h('div.ic-grid', TILES.map(([t, d, ic, href]) => h('button.ic-tile' + (href ? '' : '.soon'), { 'aria-disabled': href ? null : 'true', onclick: () => (href ? go(href) : toast('Photo and barcode scanning arrive in the next update. For now you can search a product or paste the ingredient list.')) },
-      h('span.ic-ico', icon(ic)), h('b', t), h('span.small.muted', d), !href && h('span.badge.info', 'Next update')))),
+    h('div.ic-grid', TILES.map(([t, d, ic, href]) => h('button.ic-tile', { onclick: () => go(href) },
+      h('span.ic-ico', icon(ic)), h('b', t), h('span.small.muted', d)))),
     info,
     h('div.note', 'Ingredient Check explains what ingredients are and what they are used for. It is general information, not medical advice, and it does not guarantee that a product is suitable or safe for you. We never ask for photos of your face here.')));
   const u = await usage;
@@ -80,7 +80,7 @@ export function icManual() {
   const err = errBox();
   const go1 = h('button.btn.primary.block', { onclick: () => {
     if (!ta.value.trim()) { err.show('Please enter at least one ingredient.'); return; }
-    Object.assign(st, { text: ta.value, source: null, product: null, inputMethod: 'manual', productCategory: cat.value, allergies: allergies.value, minor: minor.checked, useProfile: !!useProfile?.checked, result: null });
+    Object.assign(st, { text: ta.value, uncertain: [], note: '', testData: false, source: null, product: null, inputMethod: 'manual', productCategory: cat.value, allergies: allergies.value, minor: minor.checked, useProfile: !!useProfile?.checked, result: null });
     persist(); go('#/ingredients/review');
   } }, icon('check'), 'Review ingredients');
   return h('div', pageHead('Paste ingredients', { fallback: '#/ingredients' }), h('div.content.col',
@@ -117,7 +117,7 @@ async function openProduct(source, ref) {
   try {
     const { product } = await api.get(`/v1/products/${source}/${ref}`);
     if (!product.ingredientsText) { toast('This product has no ingredient list on file. Paste it from the pack.'); return go('#/ingredients/manual'); }
-    Object.assign(st, { text: product.ingredientsText, source: { source: product.source, ref: product.ref }, product: { name: product.name, brand: product.brand, verification: product.verification }, inputMethod: 'product', result: null });
+    Object.assign(st, { uncertain: [], note: '', testData: false, text: product.ingredientsText, source: { source: product.source, ref: product.ref }, product: { name: product.name, brand: product.brand, verification: product.verification }, inputMethod: 'product', result: null });
     persist(); go('#/ingredients/review');
   } catch (e) { toast(friendlyErr(e), 'bad'); }
 }
@@ -143,9 +143,10 @@ export async function icReview({ query }) {
     summary.textContent = `${counts.identified} recognised · ${counts.unidentified} not recognised${counts.duplicates ? ` · ${counts.duplicates} repeated` : ''}`;
     analyseBtn.disabled = !rows.length;
     list.replaceChildren(...rows.map((r, i) => {
-      const bad = r.status === 'unidentified', dup = r.status === 'duplicate';
-      const inp = h('input.t', { value: r.original, 'aria-label': `Ingredient ${i + 1}`, onchange: (e) => { rows[i] = { ...r, original: e.target.value }; if (!e.target.value.trim()) rows.splice(i, 1); refresh(); } });
-      return h('div.ic-row' + (bad ? '.bad' : dup ? '.dup' : ''), h('span.ic-n', String(i + 1)), h('div', { style: { flex: 1, minWidth: 0 } }, inp,
+      const bad = r.status === 'unidentified', dup = r.status === 'duplicate', unsure = (st.uncertain || []).includes(r.original);
+      const inp = h('input.t', { value: r.original, 'aria-label': `Ingredient ${i + 1}`, onchange: (e) => { st.uncertain = (st.uncertain || []).filter((x) => x !== r.original); persist(); rows[i] = { ...r, original: e.target.value }; if (!e.target.value.trim()) rows.splice(i, 1); refresh(); } });
+      return h('div.ic-row' + (unsure ? '.unsure' : bad ? '.bad' : dup ? '.dup' : ''), h('span.ic-n', String(i + 1)), h('div', { style: { flex: 1, minWidth: 0 } }, inp,
+        unsure && h('div.small.ic-unsure', 'Hard to read – please check this against your label.'),
         r.status === 'identified' && h('div.small.muted', '✓ Recognised as ', h('b', r.name)), dup && h('div.small', `Repeated – already listed as #${r.duplicateOf}`),
         bad && h('div.small', { style: { color: '#7a5614' } }, 'Not recognised – check the spelling against the label.', (r.suggestions || []).length > 0 && h('span', ' Did you mean: ', ...r.suggestions.map((s) => h('button.pill', { style: { marginLeft: '4px' }, onclick: () => { rows[i] = { ...r, original: s.name }; refresh(); } }, s.name))))),
         h('button.iconbtn', { 'aria-label': `Remove ingredient ${i + 1}`, onclick: () => { rows.splice(i, 1); refresh(); } }, icon('close')));
@@ -169,6 +170,9 @@ export async function icReview({ query }) {
   const prod = st.product;
   const root = h('div', pageHead('Check the list', { fallback: '#/ingredients' }), h('div.content.col',
     prod && h('div.card.flat', h('div.small.muted', prod.brand || ''), h('b', prod.name), h('div.small.muted', (VERIFY[prod.verification] || VERIFY.unverified).join(' – '))),
+    st.testData && h('div.note.warn', { style: { marginTop: 0 } }, h('b', 'Test data. '), 'This text came from the test reader, not from your photo. Do not rely on it.'),
+    st.inputMethod === 'label_photo' && !st.testData && h('div.note', { style: { marginTop: 0 } }, 'Read from your photo on this device. Highlighted lines were hard to read. ', st.note),
+    st.inputMethod === 'barcode' && h('div.note', { style: { marginTop: 0 } }, 'Found by barcode. Formulations change between versions and countries – please compare this list with the pack in your hand.'),
     h('div.note', { style: { marginTop: 0 } }, 'Please check that this matches the label. Fix any spelling, remove extra lines or add anything missing. We never guess unreadable text.'),
     summary, list,
     h('button.btn.ghost.block', { onclick: () => { rows.push({ original: '', status: 'unidentified', suggestions: [] }); draw({ identified: rows.filter((r) => r.status === 'identified').length, unidentified: rows.filter((r) => r.status === 'unidentified').length, duplicates: 0 }); list.lastElementChild?.querySelector('input')?.focus(); } }, '+ Add an ingredient'),
@@ -308,7 +312,7 @@ export async function icSaved() {
   const { items } = await api.get(`${V1}/saved-products`);
   const list = h('div.col.gap8');
   const draw = (arr) => list.replaceChildren(...arr.map((p) => h('div.card.flat', h('div.small.muted', p.brand || ''), h('b', p.name),
-    h('div.row.mt8', h('button.btn.small.primary', { onclick: () => { Object.assign(st, { text: p.ingredients, source: p.source === 'manual' ? null : { source: p.source, ref: p.ref }, product: { name: p.name, brand: p.brand, verification: p.source === 'manual' ? 'user_entered' : 'retailer_entered' }, inputMethod: p.source === 'manual' ? 'manual' : 'product', result: null }); persist(); go('#/ingredients/review'); } }, 'Check ingredients'),
+    h('div.row.mt8', h('button.btn.small.primary', { onclick: () => { Object.assign(st, { uncertain: [], note: '', testData: false, text: p.ingredients, source: p.source === 'manual' ? null : { source: p.source, ref: p.ref }, product: { name: p.name, brand: p.brand, verification: p.source === 'manual' ? 'user_entered' : 'retailer_entered' }, inputMethod: p.source === 'manual' ? 'manual' : 'product', result: null }); persist(); go('#/ingredients/review'); } }, 'Check ingredients'),
       h('button.btn.small.ghost', { onclick: async () => { await api.del(`${V1}/saved-products/${p.id}`); p.gone = true; draw(arr.filter((x) => !x.gone)); toast('Removed'); } }, 'Remove')))));
   draw(items);
   return h('div', pageHead('Saved products', { fallback: '#/ingredients' }), h('div.content.col', items.length ? list : emptyArt('No saved products', 'Save a product from its report to find it here.', h('button.btn.primary', { onclick: () => go('#/ingredients/search') }, 'Search a product'))));

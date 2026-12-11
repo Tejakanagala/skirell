@@ -1,8 +1,9 @@
 // Tiny versioned migration runner. Each migration exports { version, name, up(db), down(db) }.
 // `up` runs automatically at start-up (additive only). `down` is run manually: `npm run migrate -- down`.
 import m001 from './001_ingredient_module.js';
+import m002 from './002_product_barcodes.js';
 
-export const MIGRATIONS = [m001];
+export const MIGRATIONS = [m001, m002];
 
 function ensureTable(db) {
   db.exec('CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)');

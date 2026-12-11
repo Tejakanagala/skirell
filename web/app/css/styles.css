@@ -302,3 +302,21 @@ input[type=range]{accent-color:var(--brand)}
 .ic-ico svg{width:22px;height:22px}
 .fwarn{animation:icshake .4s}@keyframes icshake{20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}
 @media(prefers-reduced-motion:reduce){.ic-scan{animation:none;transform:translateY(56px)}.ic-frame,.ic-chip,.ic-pop,.ic-body,.fwarn{animation:none!important}}
+/* ---- Ingredient Check: capture (camera / photo / barcode) ---- */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+label.btn:focus-within{outline:3px solid var(--brand2);outline-offset:2px}
+.ic-camwrap{position:relative;border-radius:18px;overflow:hidden;background:#1b1522;aspect-ratio:3/4;max-height:68vh}
+.ic-video{width:100%;height:100%;object-fit:cover;display:block}
+.ic-guide{position:absolute;inset:12% 8%;pointer-events:none}
+.ic-guide i{position:absolute;width:34px;height:34px;border:4px solid #fff;opacity:.95}
+.ic-guide .tl{top:0;left:0;border-right:0;border-bottom:0;border-radius:14px 0 0 0}.ic-guide .tr{top:0;right:0;border-left:0;border-bottom:0;border-radius:0 14px 0 0}
+.ic-guide .bl{bottom:0;left:0;border-right:0;border-top:0;border-radius:0 0 0 14px}.ic-guide .br{bottom:0;right:0;border-left:0;border-top:0;border-radius:0 0 14px 0}
+.ic-guideline{position:absolute;left:4px;right:4px;top:0;height:3px;border-radius:2px;background:linear-gradient(90deg,transparent,#d7c9f0,transparent);animation:icguide 2.4s ease-in-out infinite alternate}
+@keyframes icguide{to{top:calc(100% - 3px)}}
+.ic-hint{position:absolute;left:0;right:0;bottom:-34px;text-align:center;color:#fff;font-size:13px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.ic-prev{width:100%;max-height:50vh;object-fit:contain;border-radius:12px;display:block}
+.ic-mini svg{width:140px;height:auto}.ic-scan2{animation:icscan2 2.4s ease-in-out infinite alternate}@keyframes icscan2{to{transform:translateY(30px)}}
+.ic-row.unsure{border-color:#e3a64a;background:#fff4de;box-shadow:inset 4px 0 0 #e3a64a}.ic-unsure{color:#7a4a00;font-weight:600}
+.note.warn{background:var(--warnbg)}
+progress{width:100%;height:10px;accent-color:var(--brand2)}
+@media(prefers-reduced-motion:reduce){.ic-guideline,.ic-scan2,.ic-frame{animation:none!important}.ic-guideline{top:50%}.ic-scan2{transform:translateY(14px)}}

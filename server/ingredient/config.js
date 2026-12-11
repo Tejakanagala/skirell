@@ -22,6 +22,15 @@ export const ic = {
     productSearchPerMin: num(e.IC_SEARCH_PER_MIN, 30), barcodePerMin: num(e.IC_BARCODE_PER_MIN, 15),
     aiConcurrentPerUser: num(e.IC_AI_CONCURRENCY, 2), reportsPerDay: 10,
     uploadMaxBytes: num(e.IC_UPLOAD_MAX_BYTES, 5 * 1024 * 1024),
+    extractPerMin: num(e.IC_EXTRACT_PER_MIN, 6),
+    maxImageSide: num(e.IC_MAX_IMAGE_SIDE, 12000), maxImagePixels: num(e.IC_MAX_IMAGE_PIXELS, 40e6), minImageSide: 32,
+    extractTimeoutMs: num(e.IC_EXTRACT_TIMEOUT_MS, 15000),
+  },
+  // External barcode database. 'none' until a source's licence/ToS/rate limits have been reviewed and approved (see docs).
+  barcodeExternal: {
+    source: e.IC_BARCODE_EXTERNAL_SOURCE || 'none',
+    timeoutMs: num(e.IC_BARCODE_TIMEOUT_MS, 3000), retries: num(e.IC_BARCODE_RETRIES, 2), backoffMs: num(e.IC_BARCODE_BACKOFF_MS, 200),
+    breakerFailures: num(e.IC_BARCODE_BREAKER_FAILURES, 5), breakerCooldownMs: num(e.IC_BARCODE_BREAKER_COOLDOWN_MS, 30000),
   },
   retention: { historyDays: num(e.IC_HISTORY_RETENTION_DAYS, 365), securityEventDays: 90, idempotencyHours: 24, rateCounterHours: 48 },
 };
