@@ -62,7 +62,7 @@ export async function product({ params }) {
     p.offer && h('div.small.off', `Offer: ${p.offer.title} – applied at checkout`),
     p.stock > 0 ? h('span.badge.ok', p.stock < 10 ? `Only ${p.stock} in stock` : 'In stock') : h('span.badge.warn', 'Out of stock'),
     h('p', p.description),
-    h('div.card.flat', h('b', 'Ingredients'), h('p.small.muted', p.ingredients), h('button.linkbtn', { onclick: () => go(`#/ingredients?product=${p.id}`) }, 'Is this safe for my skin? →')),
+    h('div.card.flat', h('b', 'Ingredients'), h('p.small.muted', p.ingredients), h('button.linkbtn', { onclick: () => go(`#/ingredients/review?shop=${p.id}`) }, 'Understand these ingredients →')),
     p.stock > 0 ? h('div.row', h('div.row', h('button.btn.small', { onclick: () => { qty = Math.max(1, qty - 1); qtyEl.textContent = qty; } }, '−'), qtyEl, h('button.btn.small', { onclick: () => { qty = Math.min(Math.min(10, p.stock), qty + 1); qtyEl.textContent = qty; } }, '+')),
       h('button.btn.primary.grow', { onclick: () => { cart.add(p.id, qty); toast('Added to cart', 'ok'); } }, icon('cart'), 'Add to cart'))
       : h('button.btn.ghost.block', { onclick: () => go('#/shop') }, 'Browse other products')));

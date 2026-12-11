@@ -13,7 +13,7 @@ import { consult, consultDetail } from './screens/consult.js';
 import { pmu } from './screens/pmu.js';
 import { bookings } from './screens/bookings.js';
 import { shop, product, cartScreen, checkout, orderDone, orders } from './screens/shop.js';
-import { ingredients } from './screens/ingredients.js';
+import { icHome, icManual, icSearch, icReview, icResult, icHistory, icHistoryItem, icSaved } from './screens/ingredients.js';
 import { portal } from './screens/portal.js';
 import { notifications, profile } from './screens/misc.js';
 
@@ -45,7 +45,15 @@ route('/cart', cartScreen, P);
 route('/checkout', checkout, P);
 route('/order-done/:id', orderDone, P);
 route('/orders', orders, P);
-route('/ingredients', ingredients, P);
+// Ingredient Check: open to guests (server enforces limits); history/saved need a login
+route('/ingredients', icHome);
+route('/ingredients/manual', icManual);
+route('/ingredients/search', icSearch);
+route('/ingredients/review', icReview);
+route('/ingredients/result', icResult);
+route('/ingredients/history', icHistory, P);
+route('/ingredients/history/:id', icHistoryItem, P);
+route('/ingredients/saved', icSaved, P);
 route('/portal', portal, P);
 route('/notifications', notifications, P);
 route('/profile', profile, P);

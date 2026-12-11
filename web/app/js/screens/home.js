@@ -8,7 +8,7 @@ const TILES = [
   ['Find a Clinic', 'Book a dermatologist near you', 'clinic', '#/clinics', '#f1e1ea'],
   ['Curate Your Skin', 'Get a routine built for you?', 'sparkle', '#/curate', '#efe3f7'],
   ['Shop Products', 'Matched to your skin', 'bag', '#/shop', '#f6e3dc'],
-  ['Ingredient Check', 'Is this product safe for you?', 'flask', '#/ingredients', '#f5e7c8'],
+  ['Ingredient Check', 'Understand what’s inside', 'flask', '#/ingredients', '#f5e7c8'],
   ['PMU Bookings', 'Permanent makeup studios', 'brush', '#/pmu', '#f1dce3'],
   ['My Plan', 'Your routine and check-ins', 'layers', '#/plan', '#ecdcf1'],
 ];
