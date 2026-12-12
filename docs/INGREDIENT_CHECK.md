@@ -1,6 +1,6 @@
 # Ingredient Check ("Know What's Inside") – engineering notes
 
-Status: **Increments 1 and 2 of 5 are built and tested locally** (2 = label-photo/barcode capture and lookup, see §9). Nothing here is deployed. See *Roadmap* and *Known limitations* – several requirements are deliberately **not** done yet.
+Status: **Increments 1–3 of 5 are built and tested locally** (2 = label-photo/barcode capture, §9; 3 = AI spend controls, live extraction provider, grounded explanations, §12). **The AI mode is `mock`; no paid API has ever been called.** Nothing here is deployed. See *Roadmap* and *Known limitations* – several requirements are deliberately **not** done yet.
 
 ## 1. Architecture assessment (what exists, how the module fits)
 | Topic | Reality in this repo | Consequence |
@@ -41,6 +41,7 @@ Increment 2 adds three more entry points that all end on the same confirm screen
 
 Status codes used: 200, 201, 401, 404, 409, 413 (too large), 422 (validation), 429 (+`Retry-After`), 500, 503 (feature off). Versioning: breaking changes → `/api/v2`; additive fields allowed in v1.
 | `POST /ingredients/extract` | guest/user | Label photo → text lines with confidence (multipart field `image`; **mock provider** in this build). Never runs an analysis | 6/min; allowance guest 1/day, user 3/day (`ai_scan`); 2 concurrent per user, 1 per guest; 5 MB |
+| `POST /ingredients/explain` | guest/user | Plain-language wording of findings backed by approved evidence (same body as `analyze`; personal fields ignored). Verbatim engine sentences in mock mode | 10/min; live only: user 10/day, guest 2/day (`ai_explain`) |
 | `GET /products/barcode/:code` | guest/user | EAN-8/UPC-A/EAN-13/GTIN-14 → Skirell DB (shop + `ic_products`), then optional external source (**disabled**) | 15/min |
 
 Planned (not built): `/ingredients/compatibility`, `/api/staff/ingredient-*` admin endpoints.
@@ -75,14 +76,14 @@ Also: `ic_analysis_cache`, `ic_rate_counters`, `ic_idempotency`, `ic_ai_usage_lo
 npm run dev                    # migrations apply automatically on start
 npm run migrate -- status
 npm run migrate -- down --yes  # DROPS the latest migration's tables – back up data/skirell.db first; use together with the previous code version
-npm test                       # 53 tests (api + capture), no network, no paid API
+npm test                       # 69 tests (api + capture + ai), no network, no paid API
 npm run test:e2e               # 12 Chromium tests (fake camera, OCR, barcode); needs Playwright+Chromium
 ```
 Rollback of a release: redeploy the previous code, restore the database backup taken before deploy (`deploy/backup.sh`). Because migrations are additive, the old code simply ignores the `ic_*` tables, so *code-only* rollback is safe without running `down`.
 
 ## 8. Known limitations and unresolved risks (read before production)
 1. **No reviewed ingredient evidence exists yet.** Real data must come from licensed/official sources (e.g. EU CosIng, SCCS opinions) **after checking each source's licence, attribution and commercial-reuse terms** – not yet done – and every safety rule needs qualified professional review before `active=1`.
-2. **AI extraction/explanation (real provider), cost service, spending limits, admin dashboard, alerts and integrations (My Plan, Shop display, Consultation sharing, "check with routine") are NOT built yet** (Increments 3–4). Camera/photo OCR and barcode are built (Increment 2) but see §9 for their limits; **no external product database is integrated** (§10).
+2. **Admin dashboard (spend/usage views), alerts and integrations (My Plan, Shop display, Consultation sharing, "check with routine") are NOT built yet** (Increments 3–4). Camera/photo OCR and barcode are built (Increment 2) but see §9 for their limits; **no external product database is integrated** (§10).
 3. Under-18 protection relies on a **client-declared** flag; Skirell collects no age. Recommend an age bracket at sign-up (a data-protection decision for you).
 4. JWT in `localStorage` (XSS-exposed if a script bug ever appears; mitigated by CSP) and 30-day non-revocable tokens: recommend shorter expiry / refresh tokens before launch.
 5. Ingredient lists of shop products are staff-entered ("retailer-entered", unverified) and say so.
@@ -122,3 +123,22 @@ Why: the brief requires reading a source's official licence/ToS/rate limits befo
 * Extraction rate limiting for concurrency is per server process.
 * The mock extractor exists to exercise the pipeline; it is not a reading of the user's label and is labelled as test data wherever it can appear.
 * Real AI extraction, prompt-injection handling for model output, spend controls and cost tracking arrive with Increment 3.
+
+## 12. Increment 3 – AI spend controls, live provider, grounded explanations
+**Nothing here has been run against the real Anthropic API.** All tests use a local fake `fetch` (a tripwire fails any test that would reach the network). The live code path is therefore *unproven against the real service* – run a small, capped `live_test` trial before relying on it.
+
+**Modes.** `IC_AI_MODE=mock` (default): in-process mock provider, zero cost, no network, nothing in `spend.js` can allow a call. `live_test`: real calls under the caps below. `production`: refused until `IC_PRODUCTION_APPROVED=1`.
+
+**The gate (`server/ingredient/spend.js`)** – every paid call goes through `guarded()`:
+1. Refused (clean `503 ai_unavailable`, no internals, daily allowance refunded) when: kill switch on · mode `production` without approval · no `IC_AI_API_KEY` · pricing not configured.
+2. **Kill switch:** env `IC_AI_DISABLED=1`, or at runtime `setKillSwitch(true)` (stored in `ic_config`; there is no staff UI yet – Increment 4).
+3. **Budgets (USD, EXAMPLE defaults, need your approval):** `IC_AI_DAILY_BUDGET` 1.00, `IC_AI_MONTHLY_BUDGET` 10.00, `IC_AI_DAILY_PER_USER` 0.10 (per user or guest token), per-request `IC_AI_MAX_INPUT_TOKENS` 3000 / `IC_AI_MAX_OUTPUT_TOKENS` 600, timeout `IC_AI_TIMEOUT_MS` 20 s. Days/months are IST.
+4. **Atomic reservation:** the estimated worst-case cost (input estimate × 1.5 margin + max output) is reserved inside one DB transaction *before* the call, so a concurrent burst cannot overshoot (tested: 6 simultaneous users, budget for 3 → exactly 3 calls). After the call the reservation is replaced by the **real token usage** reported by the provider. Reservations from crashed requests expire after 5 minutes.
+5. **Failures are tracked separately** in `ic_ai_usage_logs.request_status`: `ok`, `upstream_failed` (cost 0), `invalid_output` (unusable reply – it was billed, so its real tokens count against the caps), `reserved`. Users are not charged an allowance for failures. Warning event `ai_budget_warning` once per scope/day at `IC_AI_WARN_PCT` (80 %); `ai_budget_exhausted`/`ai_refused` security events when blocked. `spendSummary()` returns today/month spend, caps, % used and counts.
+6. **Pricing is never defaulted.** Set `IC_AI_PRICE_IN_PER_MTOK`, `IC_AI_PRICE_OUT_PER_MTOK` (USD per million tokens) **and** `IC_AI_PRICE_SOURCE` (where you read them) from the provider's official price page; I could not verify prices from this environment, so live mode refuses to run until you do. The image-token estimate (~pixels/750, capped) is a rough pre-call guess; real usage replaces it. The API key is separate from the face-report key (`ANTHROPIC_API_KEY` is deliberately ignored).
+
+**Live extraction** (`providers/anthropic.js`): fixed host `api.anthropic.com`, `redirect:'error'`, key only in a header, response body never logged. The system prompt says the photo is untrusted data, to transcribe literally, never to guess or complete unreadable text, and to return strict JSON. Output is schema-checked (malformed → `invalid_output`), control characters stripped, lengths/counts capped, confidences clamped, and lines that look like instructions, URLs, markup or JSON are **dropped**. Extracted text only ever goes to the editable confirm screen; it cannot influence the safety engine.
+
+**Explanations** (`explain.js`, `POST /ingredients/explain`): facts = only engine findings backed by **approved rule + approved evidence** (or function data whose ingredient is approved). Allergies, profile data, minor flag and the user's own text are removed before analysis and can never be sent. No facts (today: always, since no evidence is loaded) → **no provider call, zero cost**. In mock mode the response is the engine's own sentences verbatim. Live: the model may only reword each fact; **each item is validated** against its source sentence – rejected for new numbers, new ingredient names, banned claim words (safe/toxic/cure/diagnose/…) unless the verified sentence already uses them, advice/imperative words, off-topic vocabulary, markup/links, or excess length – and a rejected item falls back to the verified sentence. Results are cached per fact-set/model/prompt version. Provider failure → verified sentences unchanged. The analysis result itself is never changed by AI (tested).
+
+**Limits / open items.** (a) Not exercised against the real API; (b) the grounding validator is heuristic – a clever rewording that stays within the source vocabulary could still be misleading, which is why reworded items always show the verified original and the source links; revisit with real evidence data and a human review of sample outputs; (c) no staff UI/alerts for spend (Increment 4); (d) cost projection with verified pricing and capacity numbers is Increment 5; (e) `IC_AI_MODEL` default `claude-haiku-5-5` is unverified for vision/price – confirm before a live trial; (f) per-process caches (name set) refresh only when reference data changes.

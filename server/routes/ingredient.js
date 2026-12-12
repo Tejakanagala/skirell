@@ -14,6 +14,8 @@ import { searchProducts, getProduct } from '../ingredient/products.js';
 import { saveCheck, listChecks, getCheck, deleteCheck, countChecks, HISTORY_CAP, listSaved, saveProduct, deleteSaved } from '../ingredient/history.js';
 import { inspectImage } from '../ingredient/image.js';
 import { extractText } from '../ingredient/extract.js';
+import { aiGate } from '../ingredient/spend.js';
+import { factsFrom, explainFacts } from '../ingredient/explain.js';
 import { validateGtin, lookupBarcode } from '../ingredient/barcode.js';
 import { HttpError, jparse, wrap } from '../util.js';
 
@@ -126,10 +128,11 @@ r.post('/ingredients/extract', rateLimit({ name: 'iextract', limit: () => ic.lim
     const release = reserveDaily(req, res, 'ai_scan', ic.limits.freeAiScansPerDay, ic.limits.guestAiScansPerDay, ic.limits.guestAiScansPerDay * 3);
     const t0 = Date.now();
     let out;
-    try { out = await extractText({ buffer: file.buffer, mime: img.mime, width: img.width, height: img.height }); }
-    catch (e) { release(); aiUsage(req, 'upstream_failed', { ms: Date.now() - t0 }); log('warn', 'extraction_failed', { requestId: req.id, reason: e.message === 'timeout' ? 'timeout' : 'error' }); throw new HttpError(502, 'Photo reading is not available right now. You can still type or paste the ingredient list.', { code: 'extraction_unavailable' }); }
+    try { out = await extractText({ buffer: file.buffer, mime: img.mime, width: img.width, height: img.height }, req); }
+    catch (e) { release(); if (e instanceof HttpError) throw e;     // gate refusals / too-large are not upstream failures
+      if (!aiGate().live) aiUsage(req, 'upstream_failed', { ms: Date.now() - t0 }); log('warn', 'extraction_failed', { requestId: req.id, reason: e.message === 'timeout' ? 'timeout' : 'error' }); throw new HttpError(502, 'Photo reading is not available right now. You can still type or paste the ingredient list.', { code: 'extraction_unavailable' }); }
     if (!out.readable) release();                                    // an unreadable photo does not cost the user an attempt
-    aiUsage(req, out.readable ? 'ok' : 'unreadable', { provider: out.provider, ms: Date.now() - t0 });
+    if (out.provider === 'mock') aiUsage(req, out.readable ? 'ok' : 'unreadable', { provider: out.provider, ms: Date.now() - t0 });   // live calls are recorded by the spend gate
     res.locals.aiModel = out.provider;
     res.json({ requestId: req.id, provider: out.provider, testData: out.testData, readable: out.readable, lines: out.lines, text: out.lines.map((l) => l.text).join('\n'),
       message: out.readable ? 'Please check every line against your label. Highlighted lines were hard to read – we do not guess.' : 'We could not read this label. Try better light, hold the camera steady, or type the ingredients.',
@@ -146,9 +149,27 @@ r.get('/products/barcode/:code', rateLimit({ name: 'barcode', limit: () => ic.li
     message: r2.found ? 'Please check the ingredient list against the pack in your hand – formulations change between versions and countries.' : 'We don’t have this product yet. Scan the ingredient label instead, or paste the list.' });
 }));
 
+// ---- plain-language explanation of the (already computed) findings. Facts only come from the engine's approved-evidence findings. ----
+r.post('/ingredients/explain', rateLimit({ name: 'iexplain', limit: 10, windowSec: 60 }), wrap(async (req, res) => {
+  const { run } = buildInput(req);
+  const result = runAnalysis({ ...run, allergies: [], personalize: false, minor: false });       // personal data is dropped: it can never reach a provider
+  const facts = factsFrom(result);
+  const live = aiGate().live && facts.length > 0;
+  const release = live ? reserveDaily(req, res, 'ai_explain', ic.limits.freeExplainsPerDay, ic.limits.guestExplainsPerDay, ic.limits.guestExplainsPerDay * 3) : () => {};
+  try {
+    const ex = await explainFacts(facts, req);
+    if (ex.provider === 'fallback' || ex.provider === 'none') release();
+    res.locals.aiModel = ex.provider; res.locals.estCost = ex.cost;
+    const srcById = Object.fromEntries((result.evidence?.sources || []).map((x) => [x.id, x]));
+    res.json({ requestId: req.id, state: facts.length ? 'ok' : 'no_reviewed_facts', provider: ex.provider,
+      items: ex.items.map((it, i) => ({ ...it, sources: (facts[i].evidenceIds || []).map((id) => srcById[id]).filter(Boolean).map((x) => ({ name: x.sourceName, url: x.sourceUrl })) })),
+      note: facts.length ? 'Plain-language wording of reviewed information. If anything differs from the sources listed, the sources are correct.' : 'There is no reviewed evidence for this list yet, so there is nothing to explain beyond what the report already says.' });
+  } catch (e) { release(); throw e; }
+}));
+
 // ---- usage ----
 r.get('/ingredients/usage', (req, res) => {
-  res.json({ requestId: req.id, subject: req.subject.kind, manualChecks: dailyUsage(req), ai: { mode: ic.aiMode, available: false, reason: 'ai_not_enabled_in_this_build', extractionTestMode: ic.aiMode === 'mock' && !config.isProd }, aiScans: { used: quotaUsed(req.subject.key, 'ai_scan'), limit: req.subject.kind === 'user' ? ic.limits.freeAiScansPerDay : ic.limits.guestAiScansPerDay, resetsAt: nextResetMs() }, guestLimitsApply: req.subject.kind === 'guest',
+  res.json({ requestId: req.id, subject: req.subject.kind, manualChecks: dailyUsage(req), ai: { mode: ic.aiMode, available: false, reason: 'ai_not_enabled_in_this_build', extractionTestMode: ic.aiMode === 'mock' && !config.isProd, gate: aiGate().ok ? (aiGate().live ? 'live' : 'mock') : 'refused' }, aiScans: { used: quotaUsed(req.subject.key, 'ai_scan'), limit: req.subject.kind === 'user' ? ic.limits.freeAiScansPerDay : ic.limits.guestAiScansPerDay, resetsAt: nextResetMs() }, guestLimitsApply: req.subject.kind === 'guest',
     reference: q.get("SELECT COUNT(*) total, SUM(review_status='approved') approved, SUM(review_status='test_data') sample FROM ic_ingredients") });
 });
 

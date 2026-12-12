@@ -100,6 +100,7 @@ await t('upload: clear label photo → on-device OCR (local vendored files only)
   // user can correct a row, and analysis works with inputMethod label_photo
   await p.locator('.ic-row input').first().fill('Water'); await p.locator('.ic-row input').first().dispatchEvent('change');
   await p.getByRole('button', { name: /Analyse ingredients/ }).click(); await p.waitForSelector('.ic-stat');
+  await p.getByRole('button', { name: /Explain in plain language/ }).click(); await p.getByText(/no reviewed evidence for this list yet/i).waitFor();
 });
 
 await t('upload: photo of a different type / not an image → friendly error, no crash', async (p) => {

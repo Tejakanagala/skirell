@@ -217,11 +217,21 @@ function renderResult(r, { live = false, savedAt = null } = {}) {
   const actions = h('div.col.gap8',
     live && h('button.btn.primary.block', { onclick: saveAnalysis }, icon('check'), 'Save analysis'),
     live && h('button.btn.ghost.block', { onclick: saveProductSheet }, icon('star'), 'Save product'),
+    live && h('button.btn.ghost.block', { onclick: (e) => withBusy(e.currentTarget, explainSheet) }, icon('sparkle'), 'Explain in plain language'),
     h('button.btn.ghost.block', { disabled: true, title: 'Coming in a later update' }, icon('layers'), 'Check with my routine – coming soon'),
     h('button.btn.ghost.block', { onclick: () => reportSheet(null, prod) }, icon('clipboard'), 'Report incorrect information'),
     h('button.btn.ghost.block', { onclick: () => go('#/consult') }, icon('video'), 'Consult a dermatologist'),
     h('button.btn.ghost.block', { onclick: () => { reset(); persist(); go('#/ingredients'); } }, icon('camera'), 'Check another product'));
 
+  async function explainSheet() {
+    try {
+      const { items, note, state, provider } = await api.post(`${V1}/explain`, { items: st.req?.items, ...(st.source ? { source: st.source } : {}), ...(st.productCategory ? { productCategory: st.productCategory } : {}), language: 'en' });
+      sheet((close) => h('div.col', h('h3', 'In plain language'),
+        state === 'ok' ? h('div.col.gap8', items.map((it) => h('div.ic-find.info', h('div', it.text), it.reworded && h('div.small.muted', 'Reworded by AI from the reviewed sentence: “' + it.original + '”'),
+          (it.sources || []).map((x) => (x.url ? h('a.small', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, `Source: ${x.name}`) : h('span.small.muted', `Source: ${x.name}`)))))) : h('p.small', note),
+        state === 'ok' && h('p.small.muted', note), provider === 'anthropic' && h('p.small.muted', 'AI only rephrases reviewed statements; it adds no new information.'), h('button.btn.ghost.block', { onclick: close }, 'Close')), { center: true });
+    } catch (er) { toast(friendlyErr(er), 'bad'); }
+  }
   async function saveAnalysis(e) {
     if (!session.token) { toast('Please log in to save your analysis.'); return go('#/login?next=%23%2Fingredients%2Fresult'); }
     await withBusy(e.currentTarget, async () => {
